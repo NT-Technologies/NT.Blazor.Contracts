@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/tests/">
-    <Project Path="tests/NT.Blazor.Contracts.Tests/NT.Blazor.Contracts.Tests.csproj" />
-    <Project Path="tests/NT.Blazor.Contracts.Scenarios/NT.Blazor.Contracts.Scenarios.csproj" />
+    <Project Path="Tests/NT.Blazor.Contracts.Tests/NT.Blazor.Contracts.Tests.csproj" />
+    <Project Path="Tests/NT.Blazor.Contracts.Scenarios/NT.Blazor.Contracts.Scenarios.csproj" />
   </Folder>
   <Project Path="NT.Blazor.Contracts.Abstractions/NT.Blazor.Contracts.Abstractions.csproj" />
   <Project Path="NT.Blazor.Contracts/NT.Blazor.Contracts.csproj" />

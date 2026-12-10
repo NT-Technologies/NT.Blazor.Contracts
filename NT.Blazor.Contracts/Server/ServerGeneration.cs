@@ -194,6 +194,11 @@ internal static class ServerGeneration {
                 ContractRequest.Binding.Body => new EndpointParam($"[global::Microsoft.AspNetCore.Mvc.FromBody] {typeName} {name}", name, p.Symbol.Name),
                 ContractRequest.Binding.Header => new EndpointParam($"[global::Microsoft.AspNetCore.Mvc.FromHeader(Name = {Literal(p.Name)})] {typeName} {name}", name, p.Symbol.Name),
                 ContractRequest.Binding.Route => new EndpointParam($"[global::Microsoft.AspNetCore.Mvc.FromRoute(Name = {Literal(p.Name)})] {typeName} {name}", name, p.Symbol.Name),
+                // ASP.NET Core 10 can't build an endpoint that binds string[] from a form (it rejects string's TryParse), so string form fields bind as StringValues
+                ContractRequest.Binding.Form when CollectionElement(p.Symbol.Type) is { SpecialType: SpecialType.System_String } element =>
+                    new EndpointParam($"{fromForm} global::Microsoft.Extensions.Primitives.StringValues{(nullable ? "?" : "")} {name}",
+                        (nullable ? $"{name} is null ? null : " : "") + FromArray(p.Symbol.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), element,
+                            $"global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.OfType<string>({name}{(nullable ? ".Value" : "")}))"), p.Symbol.Name),
                 // Query values and form fields bind alike: collections as an array (repeated keys or fields), converted to the parameter's type
                 ContractRequest.Binding.Query or ContractRequest.Binding.Form when p.Symbol.Type is not IArrayTypeSymbol && CollectionElement(p.Symbol.Type) is { } element =>
                     new EndpointParam($"{fromValue} {Fqn(element)}[]{(p.Symbol.Type.NullableAnnotation == NullableAnnotation.Annotated ? "?" : "")} {name}", FromArray(p.Symbol.Type, element, name), p.Symbol.Name),
@@ -339,8 +344,9 @@ internal static class ServerGeneration {
         w.Line("var groups = new global::System.Collections.Generic.List<global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder> { group };");
         foreach (var model in models) {
             var permissionsClass = ContractGeneration.PermissionsClass(model.Contract!);
-            var target = "group";
-            if (model.Versions.Count > 0) {
+            // A contract's own versions apply to all its methods; without them, only the methods that declare versions join the versioned API
+            var hasApi = model.Versions.Count > 0 || model.Methods.Any(m => m.Versions.Count > 0);
+            if (hasApi) {
                 // One Asp.Versioning API per contract; it can't be nested in a group, so it maps on the root and joins the result
                 w.Open();
                 w.Line($"var versioned = global::Microsoft.AspNetCore.Builder.IEndpointRouteBuilderExtensions.NewVersionedApi(endpoints, {Literal(model.ClassName)});");
@@ -349,8 +355,6 @@ internal static class ServerGeneration {
                 foreach (var statement in model.Versions) {
                     w.Line(statement);
                 }
-
-                target = "api";
             }
 
             for (var i = 0; i < model.Methods.Count; i++) {
@@ -371,6 +375,7 @@ internal static class ServerGeneration {
                     : ("async ", $"{method.Converter}(await {call}.ConfigureAwait(false))");
 
                 w.Open();
+                var target = model.Versions.Count > 0 || method.Versions.Count > 0 ? "api" : "group";
                 w.Line($"var endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapMethods({target}, {Literal(endpoint.Path)}, new[] {{ {Literal(endpoint.Verb)} }},");
                 w.Line($"    {modifier}({string.Join(", ", declarations)}) =>");
                 w.Line($"        {body});");
@@ -391,7 +396,7 @@ internal static class ServerGeneration {
                 w.Close();
             }
 
-            if (model.Versions.Count > 0) {
+            if (hasApi) {
                 w.Close();
             }
         }

@@ -4,3 +4,5 @@ obj/
 TestResults/
 *.user
 *.nupkg
+node_modules/
+artifacts/

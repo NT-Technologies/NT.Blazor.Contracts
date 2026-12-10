@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://json.schemastore.org/dependabot-2.0.json
+version: 2
+
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Denver"
+    exclude-paths:
+      # The packages pin their lowest supported versions on purpose: the generator builds against Roslyn 4.8, and
+      # Abstractions' ASP.NET Core references set the floor consumers inherit.
+      - "NT.Blazor.Contracts/NT.Blazor.Contracts.csproj"
+      - "NT.Blazor.Contracts.Abstractions/NT.Blazor.Contracts.Abstractions.csproj"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "06:00"
+      timezone: "America/Denver"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "06:00"
+      timezone: "America/Denver"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "thursday"
+      time: "06:00"
+      timezone: "America/Denver"
+    commit-message:
+      prefix: "chore"
+      include: "scope"

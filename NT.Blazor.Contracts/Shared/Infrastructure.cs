@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace NT.Blazor.Contracts.Generator;
@@ -58,6 +59,8 @@ internal sealed class CodeWriter {
 /// <summary>
 ///     Immutable array with value equality, so incremental generator models cache correctly.
 /// </summary>
+// Equality plumbing: ContractsGenerator/Caching.Tests.cs covers its behavior, and its null branches only run on a default struct
+[ExcludeFromCodeCoverage]
 internal readonly struct EquatableArray<T>(T[] items) : IEquatable<EquatableArray<T>>, IEnumerable<T>
     where T : IEquatable<T> {
     public static EquatableArray<T> Empty => new([]);
