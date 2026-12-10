@@ -9,6 +9,9 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "America/Denver"
+    ignore:
+      # The tests compile with the compiler .NET 10 apps build with, so analyzers see the operation trees they'll see there
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
     exclude-paths:
       # The packages pin their lowest supported versions on purpose: the generator builds against Roslyn 4.8, and
       # Abstractions' ASP.NET Core references set the floor consumers inherit.
