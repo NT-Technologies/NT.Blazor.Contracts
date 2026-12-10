@@ -1,0 +1,28 @@
+<Project>
+
+  <!-- Applies to every project under this folder -->
+  <PropertyGroup>
+    <WarningLevel>8</WarningLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Package metadata shared by both packages; the generated code calls Abstractions, so they ship in lockstep -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <PackageTags>blazor;source-generator;httpclient;minimal-api;contracts;webassembly</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>Logo.png</PackageIcon>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Authors>NT Technologies LLC</Authors>
+    <Company>NT Technologies LLC</Company>
+    <PackageProjectUrl>https://github.com/NT-Technologies/NT.Blazor.Contracts</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/NT-Technologies/NT.Blazor.Contracts.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)Logo.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

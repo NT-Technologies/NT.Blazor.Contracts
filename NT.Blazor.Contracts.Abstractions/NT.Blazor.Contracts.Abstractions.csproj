@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Referenced by WebApp.Shared, so it runs on the server and in WebAssembly -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NT.Blazor.Contracts</RootNamespace>
+    <IsTrimmable>true</IsTrimmable>
+
+    <PackageId>NT.Blazor.Contracts.Abstractions</PackageId>
+    <Description>Attributes and runtime helpers for NT.Blazor.Contracts: route, versioning and authorization attributes for shared contract interfaces, and the HTTP and authorization helpers the generated code calls. Requires .NET 10.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authorization" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.0" />
+    <!-- netstandard, depends only on Microsoft.Extensions.Primitives: fine in WebAssembly -->
+    <PackageReference Include="Asp.Versioning.Abstractions" Version="10.2.1" />
+  </ItemGroup>
+
+</Project>

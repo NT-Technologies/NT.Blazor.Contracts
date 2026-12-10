@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Contract interfaces usually live in a referenced project (WebApp.Shared). The compiler doesn't give generators the doc
+    comments of referenced assemblies, so pass each project reference's XML documentation file in as an AdditionalFile.
+    Microsoft.AspNetCore.OpenApi does the same; Exclude keeps a file from being added twice.
+  -->
+  <Target Name="NTContractsAddReferenceDocumentation" AfterTargets="ResolveReferences">
+    <ItemGroup>
+      <_NTContractsReferenceDocumentation Include="@(ReferencePath->'%(RootDir)%(Directory)%(Filename).xml')"
+        Condition="'%(ReferencePath.Extension)' == '.dll' AND '%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference' AND Exists('%(ReferencePath.RootDir)%(ReferencePath.Directory)%(ReferencePath.Filename).xml')" />
+      <AdditionalFiles Include="@(_NTContractsReferenceDocumentation)" Exclude="@(AdditionalFiles)" />
+    </ItemGroup>
+  </Target>
+</Project>
