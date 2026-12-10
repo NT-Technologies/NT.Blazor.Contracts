@@ -13,8 +13,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authorization" Version="10.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authorization" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.16" />
     <!-- netstandard, depends only on Microsoft.Extensions.Primitives: fine in WebAssembly -->
     <PackageReference Include="Asp.Versioning.Abstractions" Version="10.2.1" />
   </ItemGroup>
