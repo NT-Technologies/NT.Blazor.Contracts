@@ -1,0 +1,139 @@
+name: Build and Test Template
+
+on:
+  workflow_call:
+    inputs:
+      configuration:
+        required: false
+        type: string
+        default: Release
+
+env:
+  COVERAGE_THRESHOLD: 90
+  NuGetAudit: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore dependencies
+        run: dotnet restore NT.Blazor.Contracts.slnx
+
+      - name: Build
+        run: dotnet build NT.Blazor.Contracts.slnx --no-restore --configuration ${{ inputs.configuration }}
+
+      - name: Check formatting
+        run: dotnet format NT.Blazor.Contracts.slnx --no-restore --verify-no-changes
+
+  dotnet-test:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: generator
+            project: Tests/NT.Blazor.Contracts.Tests/NT.Blazor.Contracts.Tests.csproj
+          - name: scenarios
+            project: Tests/NT.Blazor.Contracts.Scenarios/NT.Blazor.Contracts.Scenarios.csproj
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ matrix.project }}
+
+      - name: Build test project
+        run: dotnet build ${{ matrix.project }} --no-restore --configuration ${{ inputs.configuration }}
+
+      - name: Install dotnet-coverage
+        run: dotnet tool install --global dotnet-coverage
+
+      - name: Run .NET tests with coverage
+        run: dotnet-coverage collect --settings ./.github/code-coverage.config --output ./TestResults/${{ matrix.name }}.cobertura.xml --output-format cobertura dotnet test ${{ matrix.project }} --no-build --configuration ${{ inputs.configuration }} --results-directory ./TestResults -v minimal
+
+      - name: Upload coverage shard
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.name }}
+          path: ./TestResults/${{ matrix.name }}.cobertura.xml
+
+  coverage-report:
+    needs: dotnet-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install dotnet-coverage
+        run: dotnet tool install --global dotnet-coverage
+
+      - name: Download coverage shards
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: ./TestResults
+          merge-multiple: true
+
+      - name: Merge coverage
+        shell: pwsh
+        run: |
+          $coverageFiles = Get-ChildItem ./TestResults -Filter *.cobertura.xml | ForEach-Object { $_.FullName }
+          dotnet-coverage merge @coverageFiles --output ./TestResults/coverage.cobertura.xml --output-format cobertura
+
+      - name: Enforce branch coverage
+        shell: pwsh
+        run: |
+          [xml]$coverage = Get-Content ./TestResults/coverage.cobertura.xml
+          $branchCoverage = [double]$coverage.coverage.'branch-rate' * 100
+          if ($branchCoverage -lt [double]$env:COVERAGE_THRESHOLD) {
+            throw "Branch coverage $($branchCoverage.ToString('F2'))% is below the $env:COVERAGE_THRESHOLD% target."
+          }
+          Write-Host "Branch coverage: $($branchCoverage.ToString('F2'))%"
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: ./TestResults
+
+      - name: Post coverage summary to PR
+        if: github.event_name == 'pull_request'
+        uses: 5monkeys/cobertura-action@v14
+        with:
+          path: ./TestResults/coverage.cobertura.xml
+          minimum_coverage: ${{ env.COVERAGE_THRESHOLD }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          fail_below_threshold: true
+          show_line: true
+          show_branch: true
+          show_class_names: true
+          only_changed_files: false
+
+  build-test-pack:
+    needs:
+      - build
+      - dotnet-test
+      - coverage-report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build, test, and coverage succeeded
+        run: echo "Build, formatting, parallel .NET tests, and coverage completed successfully."

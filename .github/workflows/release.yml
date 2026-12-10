@@ -1,0 +1,189 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+env:
+  NuGetAudit: false
+
+jobs:
+  tests:
+    uses: ./.github/workflows/build-template.yml
+    with:
+      configuration: Release
+
+  publish-release:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write # NuGet trusted publishing (OIDC)
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Restore dependencies
+        run: dotnet restore NT.Blazor.Contracts.slnx
+
+      - name: Install node dependencies
+        run: npm ci
+
+      - name: Build
+        run: dotnet build NT.Blazor.Contracts.slnx --no-restore --configuration Release
+
+      - name: Check if commit has a stable release tag
+        id: check-tags
+        run: |
+          git fetch --tags
+          if git tag --points-at HEAD | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "is_tagged=true" >> $GITHUB_OUTPUT
+          else
+            echo "is_tagged=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Validate NuGet user secret
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        env:
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "NUGET_USER secret is missing or unavailable to this workflow."
+            exit 1
+          fi
+
+      - name: Publish stable release
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          npx --no-install semantic-release
+
+      - name: Resolve stable package version
+        id: release-version
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          release_tag=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -z "$release_tag" ]; then
+            echo "No stable release tag found on this commit."
+            exit 1
+          fi
+          echo "version=${release_tag#v}" >> $GITHUB_OUTPUT
+
+      - name: Pack NuGet packages
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        run: |
+          set -euo pipefail
+          rm -rf ./artifacts/nuget
+          dotnet pack NT.Blazor.Contracts.slnx --no-build --configuration Release --output ./artifacts/nuget /p:PackageVersion=${{ steps.release-version.outputs.version }}
+
+      - name: NuGet login (OIDC)
+        id: nuget-login
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish NuGet packages
+        id: publish-packages
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push ./artifacts/nuget/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Unlist older prerelease packages
+        # Cleanup only: the release is already on NuGet, and a rate-limited run leaves the rest for the next release.
+        continue-on-error: true
+        if: steps.check-tags.outputs.is_tagged == 'false'
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          release_tag=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -z "$release_tag" ]; then
+            echo "No stable release tag found on this commit; skipping prerelease unlist."
+            exit 0
+          fi
+          release_version="${release_tag#v}"
+          python3 - "$release_version" <<'PY' > prerelease-versions-to-unlist.txt
+          import json
+          import sys
+          import urllib.request
+
+          release = tuple(int(part) for part in sys.argv[1].split("."))
+          packages = ("NT.Blazor.Contracts", "NT.Blazor.Contracts.Abstractions")
+
+          def prerelease_is_lower(version):
+              version_without_build = version.split("+", 1)[0]
+              if "-" not in version_without_build:
+                  return False
+              core = version_without_build.split("-", 1)[0]
+              try:
+                  core_parts = tuple(int(part) for part in core.split("."))
+              except ValueError:
+                  return False
+              return core_parts <= release
+
+          # The search service returns only listed versions, so versions unlisted by earlier releases are not deleted again.
+          with urllib.request.urlopen("https://api.nuget.org/v3/index.json") as response:
+              search = next(r["@id"] for r in json.load(response)["resources"] if r["@type"] == "SearchQueryService")
+          for package in packages:
+              url = f"{search}?q=packageid:{package}&prerelease=true&semVerLevel=2.0.0&take=1"
+              with urllib.request.urlopen(url) as response:
+                  matches = [d for d in json.load(response)["data"] if d["id"].lower() == package.lower()]
+              versions = [v["version"] for v in matches[0]["versions"]] if matches else []
+              for version in versions:
+                  if prerelease_is_lower(version):
+                      print(f"{package} {version}")
+          PY
+          if [ ! -s prerelease-versions-to-unlist.txt ]; then
+            echo "No prerelease packages older than $release_version were found."
+            exit 0
+          fi
+          while read -r package version; do
+            echo "Unlisting $package $version"
+            dotnet nuget delete "$package" "$version" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --non-interactive
+          done < prerelease-versions-to-unlist.txt
+
+      - name: Delete stable tag on failure
+        # Once the packages are on NuGet the version is spent, so keep its tag and release.
+        if: failure() && steps.check-tags.outputs.is_tagged == 'false' && steps.publish-packages.outcome != 'success'
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          tags=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          if [ -z "$tags" ]; then
+            echo "No stable release tag found on this commit."
+            exit 0
+          fi
+          for tag in $tags; do
+            echo "Deleting failed stable release tag $tag"
+            git tag -d "$tag" || true
+            git push origin ":refs/tags/$tag"
+          done

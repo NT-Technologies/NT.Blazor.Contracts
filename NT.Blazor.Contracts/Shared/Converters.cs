@@ -19,7 +19,8 @@ internal static class Converters {
     /// </summary>
     public static Match? FindClient(ImmutableArray<IMethodSymbol> converters, ITypeSymbol? result, out bool ambiguous) =>
         Best(converters.SelectMany(m => new[] { false, true }.Select(takesTask => (m, takesTask)))
-            .Where(c => IsContractResponse(Input(c.m, c.takesTask)))
+            // A converter taking the task must return one too: its result is the client method's task
+            .Where(c => IsContractResponse(Input(c.m, c.takesTask)) && (!c.takesTask || GetAwaitKind(c.m.ReturnType) is AwaitKind.Task or AwaitKind.TaskOfT))
             .Select(c => Construct(c.m, c.takesTask, ResultOf(c.m, c.takesTask), result)), out ambiguous);
 
     /// <summary>
@@ -118,11 +119,7 @@ internal static class Converters {
     private static ITypeSymbol? ResultOf(IMethodSymbol method, bool takesTask) {
         return !takesTask
             ? method.ReturnsVoid ? null : method.ReturnType
-            : GetAwaitKind(method.ReturnType) switch {
-                AwaitKind.TaskOfT => ((INamedTypeSymbol)method.ReturnType).TypeArguments[0],
-                AwaitKind.Task => null,
-                _ => method.ReturnType, // not a task: never unifies with a contract result
-            };
+            : GetAwaitKind(method.ReturnType) == AwaitKind.TaskOfT ? ((INamedTypeSymbol)method.ReturnType).TypeArguments[0] : null;
     }
 
     private static bool Unify(ITypeSymbol pattern, ITypeSymbol actual, IMethodSymbol method, Dictionary<ITypeParameterSymbol, ITypeSymbol> map) {
