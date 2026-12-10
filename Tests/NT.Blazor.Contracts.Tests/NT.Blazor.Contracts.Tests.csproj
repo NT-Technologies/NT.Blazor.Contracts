@@ -20,7 +20,7 @@
     <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
     <!-- The compiler .NET 10 consumers build with, so analyzers see the operation trees they'll see there (the generator itself targets 4.8) -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <!-- The versions the NTResult packages use -->
     <PackageReference Include="NTResult" Version="2.0.2" />
     <PackageReference Include="NTResult.AspNetCore.Http" Version="2.0.2" />
