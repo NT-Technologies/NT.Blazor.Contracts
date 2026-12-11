@@ -7,6 +7,7 @@ These instructions apply to work under `Tests/*`.
 - **`NT.Blazor.Contracts.Tests`:** the generator, the analyzer and the runtime library (`NT.Blazor.Contracts.Abstractions`).
   - Generator and analyzer tests compile test sources in memory through `Infrastructure/GeneratorHarness.cs`:
     - `Run` returns the generator diagnostics, generated sources and compilation errors. An overload adds references and additional files (a compiled Shared project and its XML docs).
+    - `RunWithProperties` sets MSBuild properties the generator reads, such as `NTContractsGenerateClients`; `CompileAndLoadClientProject` compiles a contracts library and a client project that references it, and loads both.
     - `RunWithout` drops one framework assembly, such as `Asp.Versioning.Http`; `RunReplacing` swaps one for another of the same name.
     - `RunAfterEdit` runs the generator twice on one driver, so incremental caching can be checked.
     - `CompileAndLoad` compiles and loads the result; `InvokeStatic` calls into it.

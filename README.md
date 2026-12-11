@@ -4,13 +4,13 @@ A source generator for Blazor Interactive Auto apps that use a shared repository
 
 You write the shared interface, with route attributes (`[NTHttpGet]`, `[NTBody]`...), once. NT.Blazor.Contracts then generates:
 
-- **Client (`WebApp.Client`):** an `HttpClient` implementation of every method you don't write yourself, with requests built at compile time. To customise one method, just write that method.
+- **Client (`WebApp.Client`):** an `HttpClient` implementation of every contract the project references, with requests built at compile time. To customise one method, declare a `[GenerateHttpClient]` partial class and write just that method.
 - **Server (`WebApp`):** minimal API endpoints built from the same routes, forwarding to your service class.
 - **Server (`WebApp`):** an authorization decorator. In-process calls (interactive server rendering and prerendering) get the same `[Authorize]` / `[AllowAnonymous]` checks as HTTP calls.
 
 ```
 WebApp.Shared   IMyRepository           ← routes ([NTHttpGet]...) and authorization ([NTAuthorize]) live here
-WebApp.Client   MyRepository (partial)  ← [GenerateHttpClient], custom methods only
+WebApp.Client   (generated)             ← nothing to write; a [GenerateHttpClient] partial class only to customise
 WebApp          MyRepository            ← [GenerateEndpoints], plain service class, no attributes
 ```
 
@@ -102,17 +102,7 @@ app.MapNTContracts();                       // GET and POST /api/todos
 app.Run();
 ```
 
-**3. The client** (`WebApp.Client`): one empty partial class, and its registration.
-
-```csharp
-using NT.Blazor.Contracts;
-using WebApp.Shared;
-
-namespace WebApp.Client;
-
-[GenerateHttpClient]
-public partial class TodoRepository : ITodoRepository { }
-```
+**3. The client** (`WebApp.Client`): just the registration. The client for `ITodoRepository` is generated, because `WebApp.Client` is a Blazor WebAssembly project that references the contract (see [Client](#client)).
 
 ```csharp
 // WebApp.Client Program.cs
@@ -214,6 +204,20 @@ Routes come from `[NTHttpGet]`, `[NTHttpPost]`, `[NTHttpPut]`, `[NTHttpPatch]`, 
 
 ## Client
 
+A Blazor WebAssembly project (`Microsoft.NET.Sdk.BlazorWebAssembly`, like the template's `WebApp.Client`) gets a client for every contract it references: each public interface with route attributes in a referenced project, other than a base interface of another contract. There's nothing to declare. The server project uses the Web SDK, so it gets none and keeps calling your service in-process.
+
+To turn this on or off yourself, for example in a Blazor Hybrid app, set the MSBuild property in the project:
+
+```xml
+<PropertyGroup>
+  <NTContractsGenerateClients>true</NTContractsGenerateClients>   <!-- or false -->
+</PropertyGroup>
+```
+
+The generated clients are internal classes named after the contract (`ITodoRepository` → `TodoRepositoryClient`). A contract declared in the client project itself gets none; declare a class for it, as below.
+
+To customise a contract's client, declare a `[GenerateHttpClient]` partial class that implements it. It replaces the generated one, and you write only the methods that need custom logic:
+
 ```csharp
 using NT.Blazor.Contracts;   // [GenerateHttpClient], ContractResponses
 
@@ -240,7 +244,7 @@ builder.Services.AddNTContracts(options =>
 });
 ```
 
-`AddNTContracts` registers every `[GenerateHttpClient]` class in the project as the typed `HttpClient` for its contract. Remove any existing `AddHttpClient<IMyRepository, MyRepository>()` or Refit `AddRefitClient<IMyRepository>()` registrations, because they would register the same interface.
+`AddNTContracts` registers every client in the project, generated or `[GenerateHttpClient]`, as the typed `HttpClient` for its contract. Remove any existing `AddHttpClient<IMyRepository, MyRepository>()` or Refit `AddRefitClient<IMyRepository>()` registrations, because they would register the same interface.
 
 What gets generated:
 
@@ -468,7 +472,7 @@ Unsupported cases get warning **NTBC0005** and no endpoint on the server, and **
 - Optional route values (`{id?}`, `{id:int?}`, `{v:apiVersion?}`): declare a second route without the segment instead
 - Query objects with properties that aren't simple values or arrays of them, unless the type has `BindAsync` (minimal APIs' `[AsParameters]` binds only arrays, so make the property an array or add `BindAsync`)
 - `Stream` parameters on verbs other than POST, PUT and PATCH, without `[NTFile(ContentType = ...)]`, or whose `[NTFile]` names don't match (see [Files](#files))
-- A `Stream` inside a DTO: implement that method yourself (client: write it in the partial class; server: `[ExcludeEndpoint]` and map the endpoint by hand)
+- A `Stream` inside a DTO: implement that method yourself (client: write it in a `[GenerateHttpClient]` partial class; server: `[ExcludeEndpoint]` and map the endpoint by hand)
 - Client only: route placeholders without a matching parameter, catch-all (`{*rest}`) placeholders, and return types other than `Task`/`ValueTask`
 
 If the implicit body ever surprises you, add `[NTBody]` (or `[NTQuery]`) explicitly.

@@ -104,6 +104,11 @@ internal static class SymbolHelpers {
     public static bool HasAttribute(ISymbol symbol, string fullName) => GetAttribute(symbol, fullName) is not null;
 
     /// <summary>
+    ///     Whether the interface declares a method with an HTTP attribute ([NTHttpGet] etc.), which makes it a contract.
+    /// </summary>
+    public static bool HasRoutes(INamedTypeSymbol type) => type.GetMembers().OfType<IMethodSymbol>().Any(m => GetHttp(m) is not null);
+
+    /// <summary>
     ///     A file name AddSource accepts: anything but letters, digits, '.' and '_' (the '@' of an escaped keyword in a namespace, the brackets of a generic type) becomes '_'.
     /// </summary>
     public static string HintName(string? ns, string className, string suffix) =>
@@ -249,7 +254,7 @@ internal static class SymbolHelpers {
         }
 
         var candidates = type.AllInterfaces
-            .Where(i => i.GetMembers().OfType<IMethodSymbol>().Any(m => GetHttp(m) is not null))
+            .Where(HasRoutes)
             .ToList();
 
         // Prefer the most-derived interface when contracts inherit from each other

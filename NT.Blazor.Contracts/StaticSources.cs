@@ -8,6 +8,7 @@ internal static class StaticSources {
         namespace NT.Blazor.Contracts
         {
             /// <summary>
+            /// Customises a contract's client, replacing the one a Blazor WebAssembly project generates for each contract it references.
             /// Generates the rest of this partial class: every contract method you don't implement yourself calls the
             /// contract's route through a generated HTTP transport (<c>_api</c>), and its response is converted to the
             /// contract's return type ([ContractConverters], or by default the content, with 401/403 as

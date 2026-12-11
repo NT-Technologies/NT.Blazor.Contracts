@@ -1,5 +1,16 @@
 <Project>
   <!--
+    Blazor WebAssembly projects are where contracts are called over HTTP, so they get a client for each contract they
+    reference without declaring one. Set NTContractsGenerateClients to true or false in the project to choose otherwise.
+  -->
+  <PropertyGroup>
+    <NTContractsGenerateClients Condition="'$(NTContractsGenerateClients)' == ''">$(UsingMicrosoftNETSdkBlazorWebAssembly)</NTContractsGenerateClients>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="NTContractsGenerateClients" />
+  </ItemGroup>
+
+  <!--
     Contract interfaces usually live in a referenced project (WebApp.Shared). The compiler doesn't give generators the doc
     comments of referenced assemblies, so pass each project reference's XML documentation file in as an AdditionalFile.
     Microsoft.AspNetCore.OpenApi does the same; Exclude keeps a file from being added twice.

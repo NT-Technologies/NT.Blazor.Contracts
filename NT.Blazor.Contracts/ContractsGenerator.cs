@@ -35,7 +35,22 @@ public sealed class ContractsGenerator : IIncrementalGenerator {
         // Blazor apps have AntiforgeryStateProvider, whose page token the clients send; other callers have no token to send
         var antiforgery = context.CompilationProvider.Select(static (c, _) => c.GetTypeByMetadataName("Microsoft.AspNetCore.Components.Forms.AntiforgeryStateProvider") is not null);
         var validClients = clients.Where(static m => m.IsValid);
-        context.RegisterSourceOutput(validClients.Collect().Combine(antiforgery), static (spc, pair) => ClientGeneration.EmitRegistration(spc, pair.Left, pair.Right));
+
+        // Client projects (Blazor WebAssembly, or NTContractsGenerateClients) get a client for each referenced contract that no [GenerateHttpClient] class covers
+        var generateClients = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
+            options.GlobalOptions.TryGetValue("build_property.NTContractsGenerateClients", out var value) && bool.TryParse(value, out var generate) && generate);
+        var defaultClients = context.CompilationProvider.Combine(generateClients)
+            .Select(static (pair, ct) => pair.Right ? ClientGeneration.Defaults(pair.Left, ct) : EquatableArray<ClientModel>.Empty)
+            .Combine(clientBuilds.Select(static (m, _) => m.Contract?.ContractType).Collect())
+            .SelectMany(static (pair, _) => pair.Left.Where(d => !pair.Right.Contains(d.Contract!.ContractType)))
+            .WithTrackingName("DefaultClientModels");
+        context.RegisterSourceOutput(defaultClients, static (spc, model) => {
+            Diagnostics.Report(spc, model.Diagnostics);
+            ClientGeneration.Emit(spc, model);
+        });
+
+        context.RegisterSourceOutput(validClients.Collect().Combine(defaultClients.Collect()).Combine(antiforgery),
+            static (spc, pair) => ClientGeneration.EmitRegistration(spc, pair.Left.Left.AddRange(pair.Left.Right), pair.Right));
 
         var serverBuilds = context.SyntaxProvider.ForAttributeWithMetadataName(
             "NT.Blazor.Contracts.GenerateEndpointsAttribute",
@@ -60,15 +75,18 @@ public sealed class ContractsGenerator : IIncrementalGenerator {
 
         // One permissions class per contract, whether a client class, a server class or both use it, each its own output so editing one contract regenerates only its class
         var contracts = validClients.Select(static (m, _) => m.Contract!).Collect()
+            .Combine(defaultClients.Select(static (m, _) => WithoutDiagnostics(m.Contract)!).Collect())
             .Combine(validServers.Select(static (m, _) => m.Contract!).Collect())
-            .SelectMany(static (pair, _) => ContractGeneration.Distinct(pair.Left.AddRange(pair.Right)).ToImmutableArray())
+            .SelectMany(static (pair, _) => ContractGeneration.Distinct(pair.Left.Left.AddRange(pair.Left.Right).AddRange(pair.Right)).ToImmutableArray())
             .WithTrackingName("Contracts");
         context.RegisterSourceOutput(contracts, static (spc, contract) => ContractGeneration.Emit(spc, contract));
 
         // The contracts' own diagnostics, once per contract
         var contractDiagnostics = clientBuilds.Where(static m => m.IsValid).Select(static (m, _) => m.Contract!).Collect()
+            .Combine(defaultClients.Select(static (m, _) => m.Contract!).Collect())
             .Combine(serverBuilds.Where(static b => b.Model.IsValid).Select(static (b, _) => b.Model.Contract!).Collect());
-        context.RegisterSourceOutput(contractDiagnostics, static (spc, pair) => Diagnostics.Report(spc, ContractGeneration.Distinct(pair.Left.AddRange(pair.Right)).SelectMany(c => c.Diagnostics)));
+        context.RegisterSourceOutput(contractDiagnostics, static (spc, pair) =>
+            Diagnostics.Report(spc, ContractGeneration.Distinct(pair.Left.Left.AddRange(pair.Left.Right).AddRange(pair.Right)).SelectMany(c => c.Diagnostics)));
     }
 
     private static ContractModel? WithoutDiagnostics(ContractModel? contract) => contract is null ? null : contract with { Diagnostics = EquatableArray<DiagnosticInfo>.Empty };

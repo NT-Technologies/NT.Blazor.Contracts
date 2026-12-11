@@ -43,14 +43,38 @@ internal static class ClientGeneration {
             return Invalid();
         }
 
-        var converters = Converters.Registered(context.SemanticModel.Compilation);
+        return Build(contract, type, ns, type.Name, context.SemanticModel.Compilation, location, diagnostics, cancellationToken);
+    }
+
+    /// <summary>
+    ///     A client for each contract in a referenced project that this project can see, so client projects (NTContractsGenerateClients) need no
+    ///     [GenerateHttpClient] class unless they customise one. Base interfaces of other contracts get none, as with [GenerateHttpClient].
+    /// </summary>
+    public static EquatableArray<ClientModel> Defaults(Compilation compilation, CancellationToken cancellationToken) {
+        var contracts = compilation.SourceModule.ReferencedAssemblySymbols
+            .Where(a => a.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "NT.Blazor.Contracts.Abstractions")))
+            .SelectMany(a => TopLevelTypes(a.GlobalNamespace))
+            .Where(t => t.TypeKind == TypeKind.Interface && !t.IsGenericType && HasRoutes(t) && compilation.IsSymbolAccessibleWithin(t, compilation.Assembly))
+            .ToList();
+
+        return new([.. contracts
+            .Where(c => !contracts.Any(other => other.AllInterfaces.Contains(c, SymbolEqualityComparer.Default)))
+            .Select(c => Build(c, null, Namespace(c), (c.Name.Length > 1 && c.Name[0] == 'I' && char.IsUpper(c.Name[1]) ? c.Name.Substring(1) : c.Name) + "Client",
+                compilation, Location.None, [], cancellationToken))]);
+    }
+
+    private static IEnumerable<INamedTypeSymbol> TopLevelTypes(INamespaceSymbol ns) => ns.GetTypeMembers().Concat(ns.GetNamespaceMembers().SelectMany(TopLevelTypes));
+
+    /// <summary>The client for a contract: <paramref name="type"/> is the [GenerateHttpClient] class, or null for a default client.</summary>
+    private static ClientModel Build(INamedTypeSymbol contract, INamedTypeSymbol? type, string? ns, string className, Compilation compilation, Location location, List<DiagnosticInfo> diagnostics, CancellationToken cancellationToken) {
+        var converters = Converters.Registered(compilation);
         var methods = new List<ClientMethod>();
         foreach (var method in ContractMethods(contract)) {
             cancellationToken.ThrowIfCancellationRequested();
 
             var displayName = $"{method.ContainingType.Name}.{method.Name}";
             // Anything you wrote yourself (in this or another part of the partial class, or a base class) wins
-            var implemented = type.FindImplementationForInterfaceMember(method) is not null;
+            var implemented = type?.FindImplementationForInterfaceMember(method) is not null;
             var (converter, takesTask, response) = ChooseConverter(method, converters, displayName, location, diagnostics);
             var transport = BuildTransport(contract, method, response, displayName, location, diagnostics, out var reason);
 
@@ -61,15 +85,15 @@ internal static class ClientGeneration {
         }
 
         // A primary constructor can't assign _api, so its HttpClient parameter initializes it; a constructor you write calls CreateApi
-        var primary = type.InstanceConstructors.FirstOrDefault(c => c.DeclaringSyntaxReferences.Any(r => r.GetSyntax(cancellationToken) is TypeDeclarationSyntax));
+        var primary = type?.InstanceConstructors.FirstOrDefault(c => c.DeclaringSyntaxReferences.Any(r => r.GetSyntax(cancellationToken) is TypeDeclarationSyntax));
         var primaryHttpClient = primary?.Parameters.FirstOrDefault(p => p.Type.ToDisplayString() == "System.Net.Http.HttpClient")?.Name;
         if (primary is not null && primaryHttpClient is null) {
-            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.PrimaryConstructorWithoutHttpClient, location, type.Name));
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.PrimaryConstructorWithoutHttpClient, location, className));
         }
 
-        return new ClientModel(ns, type.Name, ContractGeneration.Build(contract, location), type.InstanceConstructors.All(c => c.IsImplicitlyDeclared), primaryHttpClient,
+        return new ClientModel(ns, className, ContractGeneration.Build(contract, location), type?.InstanceConstructors.All(c => c.IsImplicitlyDeclared) ?? true, primaryHttpClient,
             new EquatableArray<ClientMethod>([.. methods]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics]), true);
+            new EquatableArray<DiagnosticInfo>([.. diagnostics]), true, type is null);
     }
 
     /// <summary>
@@ -238,7 +262,10 @@ internal static class ClientGeneration {
         }
 
         var w = new CodeWriter().Header(model.Namespace);
-        w.Open($"partial class {model.ClassName}");
+        if (model.IsDefault) {
+            w.Line($"/// <summary>The HTTP client for <see cref=\"{model.Contract!.ContractType}\"/>. To customise it, declare a [GenerateHttpClient] partial class that implements the contract.</summary>");
+        }
+        w.Open(model.IsDefault ? $"internal sealed partial class {model.ClassName} : {model.Contract!.ContractType}" : $"partial class {model.ClassName}");
 
         w.Line("private static readonly global::System.Text.Json.JsonSerializerOptions __json = CreateJsonOptions();").Line();
         w.Line("/// <summary>The contract's routes over HTTP, returning <see cref=\"global::NT.Blazor.Contracts.IContractResponse\"/>s. Use it in methods you implement yourself.</summary>");
