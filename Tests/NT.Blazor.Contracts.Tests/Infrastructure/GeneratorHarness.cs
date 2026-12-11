@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.Loader;
 using Xunit;
 
 namespace NT.Blazor.Contracts.Tests.Infrastructure;
@@ -98,12 +99,39 @@ internal static class GeneratorHarness {
     /// </summary>
     public static GeneratorResult RunReplacing(MetadataReference replacement, string assemblyName, params string[] sources) => Run(Compile(sources, [replacement], assemblyName), []);
 
-    private static GeneratorResult Run(CSharpCompilation compilation, IEnumerable<AdditionalText> additionalFiles) {
+    /// <summary>
+    ///     Runs the generator in a project with MSBuild properties the generator reads, e.g. NTContractsGenerateClients.
+    /// </summary>
+    public static GeneratorResult RunWithProperties(IReadOnlyDictionary<string, string> properties, IEnumerable<MetadataReference> references, params string[] sources) =>
+        Run(Compile(sources, references), [], properties);
+
+    /// <summary>
+    ///     Compiles a contracts library and a client project (NTContractsGenerateClients) that references it, asserts the client generates cleanly, and loads both.
+    /// </summary>
+    public static Assembly CompileAndLoadClientProject(string library, params string[] sources) {
+        using var libraryImage = new MemoryStream();
+        var libraryEmit = Compile([library], []).Emit(libraryImage);
+        libraryEmit.Success.Should().BeTrue(string.Join(Environment.NewLine, libraryEmit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+
+        var result = RunWithProperties(new Dictionary<string, string> { ["NTContractsGenerateClients"] = "true" }, [MetadataReference.CreateFromImage(libraryImage.ToArray())], sources);
+        result.GeneratorDiagnostics.Should().BeEmpty();
+
+        using var clientImage = new MemoryStream();
+        var clientEmit = result.Compilation.Emit(clientImage);
+        clientEmit.Success.Should().BeTrue(string.Join(Environment.NewLine, clientEmit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+
+        libraryImage.Position = 0;
+        clientImage.Position = 0;
+        return new ClientProjectLoadContext(libraryImage).LoadFromStream(clientImage);
+    }
+
+    private static GeneratorResult Run(CSharpCompilation compilation, IEnumerable<AdditionalText> additionalFiles, IReadOnlyDictionary<string, string>? properties = null) {
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new Generator.ContractsGenerator().AsSourceGenerator()],
             additionalTexts: additionalFiles,
-            parseOptions: _parseOptions);
+            parseOptions: _parseOptions,
+            optionsProvider: new BuildProperties(properties ?? new Dictionary<string, string>()));
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
 
@@ -131,6 +159,32 @@ internal static class GeneratorHarness {
             sources.Select(s => CSharpSyntaxTree.ParseText(s, _parseOptions)),
             _references.Value.Where(r => !string.Equals(Path.GetFileNameWithoutExtension(r.Display), without, StringComparison.OrdinalIgnoreCase)).Concat(references),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    /// <summary>
+    ///     MSBuild properties as the compiler passes CompilerVisibleProperty items to generators: build_property.Name.
+    /// </summary>
+    private sealed class BuildProperties(IReadOnlyDictionary<string, string> _properties) : AnalyzerConfigOptionsProvider {
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(_properties.ToDictionary(p => "build_property." + p.Key, p => p.Value));
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Options([]);
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new Options([]);
+
+        private sealed class Options(Dictionary<string, string> _values) : AnalyzerConfigOptions {
+            public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) => _values.TryGetValue(key, out value);
+        }
+    }
+
+    /// <summary>
+    ///     Loads a client project beside the in-memory contracts library it references; everything else comes from the test's own context.
+    /// </summary>
+    private sealed class ClientProjectLoadContext : AssemblyLoadContext {
+        private readonly Assembly _library;
+
+        public ClientProjectLoadContext(Stream library) => _library = LoadFromStream(library);
+
+        protected override Assembly? Load(AssemblyName assemblyName) => assemblyName.Name == _library.GetName().Name ? _library : null;
+    }
 
     private sealed class InMemoryAdditionalText(string _path, string _text) : AdditionalText {
         public override string Path => _path;

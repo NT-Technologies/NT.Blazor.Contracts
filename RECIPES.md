@@ -1,6 +1,6 @@
 # Recipes
 
-Short answers to "how do I...?", each with the code it takes. They assume the layout from the [README's quick start](README.md#quick-start): the contract in `WebApp.Shared`, a `[GenerateEndpoints]` class in `WebApp`, and a `[GenerateHttpClient]` partial class in `WebApp.Client`. The README has the full rules behind each one.
+Short answers to "how do I...?", each with the code it takes. They assume the layout from the [README's quick start](README.md#quick-start): the contract in `WebApp.Shared`, a `[GenerateEndpoints]` class in `WebApp`, and the client `WebApp.Client` generates for each contract. A recipe that customises the client declares a `[GenerateHttpClient]` partial class, which replaces the generated one. The README has the full rules behind each one.
 
 The examples use these DTOs:
 
@@ -537,7 +537,7 @@ public class ItemRepository(AppDbContext db, IAuthorizationService authorization
 
 ### Write one method yourself
 
-Write the method in the partial class, and the generator skips it. Call the generated `_api` for the HTTP part:
+Declare a `[GenerateHttpClient]` partial class for the contract, which replaces the generated client, and write the method in it; the generator skips it. Call the generated `_api` for the HTTP part:
 
 ```csharp
 [GenerateHttpClient]

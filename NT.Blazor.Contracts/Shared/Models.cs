@@ -68,7 +68,8 @@ internal sealed record ClientModel(
     string? PrimaryHttpClient,
     EquatableArray<ClientMethod> Methods,
     EquatableArray<DiagnosticInfo> Diagnostics,
-    bool IsValid);
+    bool IsValid,
+    bool IsDefault = false);
 
 /// <summary>
 ///     One contract method on the client. Transport is null when the method can't be sent over HTTP (NTBC0004). Converter is the call that turns the transport's result into the contract's (null
