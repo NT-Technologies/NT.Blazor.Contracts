@@ -478,51 +478,16 @@ Warning **NTBC0010** reports a call to such a method that isn't behind a check l
 
 ### Check who owns a record
 
-Attributes can't see the record, so check inside the server method with `IAuthorizationService`. The method needs the signed-in user, which comes from different places on each path: `HttpContext.User` for HTTP calls and prerendering, and `AuthenticationStateProvider` in an interactive server circuit (which throws if you call it during an HTTP request). A small scoped service gathers both, following [ASP.NET's own pattern](https://learn.microsoft.com/aspnet/core/blazor/security/additional-scenarios):
-
-```csharp
-// WebApp
-public sealed class CurrentUser
-{
-    public ClaimsPrincipal User { get; set; } = new(new ClaimsIdentity());
-}
-
-public sealed class CurrentUserCircuitHandler(AuthenticationStateProvider authentication, CurrentUser current) : CircuitHandler, IDisposable
-{
-    public override Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken)
-    {
-        authentication.AuthenticationStateChanged += Update;
-        Update(authentication.GetAuthenticationStateAsync());
-        return Task.CompletedTask;
-    }
-
-    public void Dispose() => authentication.AuthenticationStateChanged -= Update;
-
-    private async void Update(Task<AuthenticationState> state) => current.User = (await state).User;
-}
-```
-
-```csharp
-// WebApp Program.cs
-builder.Services.AddScoped<CurrentUser>();
-builder.Services.AddScoped<CircuitHandler, CurrentUserCircuitHandler>();
-...
-app.UseAuthentication();
-app.Use((context, next) =>
-{
-    context.RequestServices.GetRequiredService<CurrentUser>().User = context.User;
-    return next(context);
-});
-```
+Attributes can't see the record, so check inside the server method with `IAuthorizationService`, against the caller from [`IContractUser`](https://github.com/NT-Technologies/NT.Blazor.Contracts/blob/HEAD/README.md#the-current-caller). `AddNTContracts()` registers it, and the generated endpoints and decorator set it on every path, so the method sees the same user over HTTP, during prerendering and in an interactive server circuit:
 
 ```csharp
 [GenerateEndpoints]
-public class ItemRepository(AppDbContext db, IAuthorizationService authorization, CurrentUser current) : IItemRepository
+public class ItemRepository(AppDbContext db, IAuthorizationService authorization, IContractUser caller) : IItemRepository
 {
     public async Task DeleteAsync(int id)
     {
         var item = await db.Items.FindAsync(id) ?? throw new KeyNotFoundException();
-        if (!(await authorization.AuthorizeAsync(current.User, item, "IsOwner")).Succeeded)
+        if (!(await authorization.AuthorizeAsync(caller.User, item, "IsOwner")).Succeeded)
         {
             throw new UnauthorizedAccessException();
         }
@@ -532,6 +497,8 @@ public class ItemRepository(AppDbContext db, IAuthorizationService authorization
     }
 }
 ```
+
+Read `caller.User` inside the method, not in the constructor: it's set just before each call. If controllers or other endpoints of yours call `IItemRepository` in-process, add `app.UseNTContractUser()` after `app.UseAuthentication()`; without it, those calls see an anonymous user.
 
 ## Client
 

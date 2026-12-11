@@ -56,7 +56,8 @@ internal static class TestHost {
     }
 
     /// <param name="conventions">Applied to what MapNTContracts returns.</param>
-    public static async Task<WebApplication> StartAsync(Assembly assembly, Action<IServiceCollection>? configure = null, Action<IEndpointConventionBuilder>? conventions = null) {
+    /// <param name="pipeline">Adds middleware and endpoints after UseAuthorization().</param>
+    public static async Task<WebApplication> StartAsync(Assembly assembly, Action<IServiceCollection>? configure = null, Action<IEndpointConventionBuilder>? conventions = null, Action<WebApplication>? pipeline = null) {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, HeaderAuthenticationHandler>("Test", _ => { });
@@ -67,6 +68,7 @@ internal static class TestHost {
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
+        pipeline?.Invoke(app);
         var endpoints = (IEndpointConventionBuilder)GeneratorHarness.InvokeStatic(assembly, ServerRegistration, "MapNTContracts", app)!;
         conventions?.Invoke(endpoints);
         await app.StartAsync();

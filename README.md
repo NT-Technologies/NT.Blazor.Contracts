@@ -383,7 +383,7 @@ The documented responses come from metadata the generator adds, not from the cod
 | Path | Who enforces it |
 |---|---|
 | HTTP endpoint (WASM / client-side) | The interface and method attributes are added as endpoint metadata, so the normal `UseAuthorization()` middleware applies them, exactly as with controllers. |
-| `IMyRepository` injected on the server (interactive server rendering, prerendering) | `AddNTContracts()` binds `IMyRepository` to the generated `MyRepositoryAuthorizationDecorator`. It passes the same generated attribute instances to `IContractAuthorizer<IMyRepository>` (from the Abstractions package), which checks them with `IAuthorizationService` against `AuthenticationStateProvider`'s user before your class is called (so the server needs an `AuthenticationStateProvider`, which `AddRazorComponents()` registers). Requirements an attribute carries itself (`IAuthorizationRequirementData`) count too, as they do for the endpoint. |
+| `IMyRepository` injected on the server (interactive server rendering, prerendering) | `AddNTContracts()` binds `IMyRepository` to the generated `MyRepositoryAuthorizationDecorator`. It passes the same generated attribute instances to `IContractAuthorizer<IMyRepository>` (from the Abstractions package), which checks them with `IAuthorizationService` against the caller before your class is called: `AuthenticationStateProvider`'s user, or the request's user when one contract calls another during an HTTP request (see [The current caller](#the-current-caller)). The server needs an `AuthenticationStateProvider`, which `AddRazorComponents()` registers. Requirements an attribute carries itself (`IAuthorizationRequirementData`) count too, as they do for the endpoint. |
 
 The decorator follows the middleware's rules:
 - Any `[AllowAnonymous]` skips authorization.
@@ -394,9 +394,34 @@ The decorator follows the middleware's rules:
 Endpoints resolve the concrete `MyRepository`, not the decorator, so HTTP calls aren't checked twice.
 
 Some things are **not** mirrored on the in-process path:
-- **`AuthenticationSchemes` on `[Authorize]`:** the decorator always uses the circuit's user.
+- **`AuthenticationSchemes` on `[Authorize]`:** the decorator always uses the caller's user, from the circuit or the request.
 - **Conventions added to the route group** (e.g. `MapNTContracts().RequireAuthorization()`): the decorator can't see these. Put authorization on the interface or its methods instead.
-- **Resource-based checks** ("does this user own this record?"): inject `IAuthorizationService` and check inside the method, with the user from a service that works on both paths (`AuthenticationStateProvider` throws during an HTTP request). See [Check who owns a record](https://github.com/NT-Technologies/NT.Blazor.Contracts/blob/HEAD/RECIPES.md#check-who-owns-a-record).
+- **Resource-based checks** ("does this user own this record?"): attributes can't see the record. Inject `IAuthorizationService` and [`IContractUser`](#the-current-caller), and check inside the method. See [Check who owns a record](https://github.com/NT-Technologies/NT.Blazor.Contracts/blob/HEAD/RECIPES.md#check-who-owns-a-record).
+
+### The current caller
+
+Inject `IContractUser` (from the Abstractions package) into a `[GenerateEndpoints]` class to scope data to the caller once authorization has let the call through. `AddNTContracts()` registers it, and the generated code sets its `User` on every path, so you don't need `IHttpContextAccessor`, a `CircuitHandler` or middleware of your own:
+
+| Path | Who sets `User` |
+|---|---|
+| HTTP endpoint | The endpoint, from `HttpContext.User`, before your class is called. |
+| `IMyRepository` injected on the server (prerendering, interactive server rendering) | The decorator, from `AuthenticationStateProvider`, on every call, `[AllowAnonymous]` methods included. In a circuit, each call sees the user's current authentication state. |
+| One contract calling another during an HTTP request | Nobody: the endpoint already set it. The inner decorator checks its rules against the request's user, and doesn't call `AuthenticationStateProvider`, which throws outside a Blazor render. |
+| `IMyRepository` called from other code during an HTTP request (a controller, your own endpoint) | Nobody by default: the class sees an anonymous user, and methods that need a signed-in user are denied. Call `app.UseNTContractUser()` after `UseAuthentication()` to set it from the request. |
+
+```csharp
+[GenerateEndpoints]
+public class ItemRepository(AppDbContext db, IContractUser caller) : IItemRepository
+{
+    public Task<List<ItemDto>> GetMineAsync()
+    {
+        var userId = caller.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return db.Items.Where(i => i.OwnerId == userId).Select(i => new ItemDto(i.Id, i.Name)).ToListAsync();
+    }
+}
+```
+
+Read `User` inside each method, not in the constructor: it's set just before each call, after the class is created. Until then, and in a class resolved without going through an endpoint or the decorator, it's an anonymous user, never null.
 
 ### Permission checks
 

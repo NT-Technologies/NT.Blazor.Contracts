@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Server;
 using Xunit;
 
 namespace NT.Blazor.Contracts.Tests.ContractAuthorizer;
@@ -225,6 +226,100 @@ public class AuthorizeAsyncTests {
 
         // Assert
         access.Should().Be(ContractAccess.Forbidden);
+    }
+
+    [Fact]
+    public async Task ServerCall_SetsContractUserToTheProvidersUser() {
+        // Arrange
+        var user = AuthorizerHost.SignedIn();
+        await using var host = AuthorizerHost.BuildServer(new ChangingAuthenticationStateProvider(user));
+
+        // Act
+        await host.Authorizer().AuthorizeAsync([new NTAuthorizeAttribute()]);
+
+        // Assert
+        host.ContractUser().User.Should().BeSameAs(user);
+    }
+
+    [Fact]
+    public async Task ServerCallToAllowAnonymousMethod_StillSetsContractUser() {
+        // Arrange
+        var user = AuthorizerHost.SignedIn();
+        await using var host = AuthorizerHost.BuildServer(new ChangingAuthenticationStateProvider(user), _requireSignedIn);
+
+        // Act
+        await host.Authorizer().AuthorizeAsync([new AllowAnonymousAttribute()]);
+
+        // Assert
+        host.ContractUser().User.Should().BeSameAs(user);
+    }
+
+    [Fact]
+    public async Task AuthenticationStateChanged_NextCallSetsTheNewUser() {
+        // Arrange (a circuit whose user signs in after the first call)
+        var circuit = new ChangingAuthenticationStateProvider(AuthorizerHost.Anonymous);
+        await using var host = AuthorizerHost.BuildServer(circuit);
+        await host.Authorizer().AuthorizeAsync([]);
+        var signedIn = AuthorizerHost.SignedIn();
+        circuit.User = signedIn;
+
+        // Act
+        await host.Authorizer().AuthorizeAsync([]);
+
+        // Assert
+        host.ContractUser().User.Should().BeSameAs(signedIn);
+    }
+
+    [Fact]
+    public async Task UserSetByRequest_IsCheckedAgainstThePolicy() {
+        // Arrange (the provider's user would fail the role)
+        await using var host = AuthorizerHost.BuildServer(new ChangingAuthenticationStateProvider(AuthorizerHost.Anonymous));
+        host.ContractUser().SetFromRequest(AuthorizerHost.SignedIn("Admin"));
+
+        // Act
+        var access = await host.Authorizer().AuthorizeAsync([new NTAuthorizeAttribute { Roles = "Admin" }]);
+
+        // Assert
+        access.Should().Be(ContractAccess.Allowed);
+    }
+
+    [Fact]
+    public async Task UserSetByRequest_DoesNotAskTheProvider() {
+        // Arrange
+        var provider = new ChangingAuthenticationStateProvider(AuthorizerHost.Anonymous);
+        await using var host = AuthorizerHost.BuildServer(provider);
+        host.ContractUser().SetFromRequest(AuthorizerHost.SignedIn());
+
+        // Act
+        await host.Authorizer().AuthorizeAsync([new NTAuthorizeAttribute()]);
+
+        // Assert
+        provider.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ProviderOutsideABlazorRender_ChecksAnAnonymousUser() {
+        // Arrange (ServerAuthenticationStateProvider throws until Blazor sets its state, as in a controller's request)
+        await using var host = AuthorizerHost.BuildServer(new ServerAuthenticationStateProvider());
+
+        // Act
+        var access = await host.Authorizer().AuthorizeAsync([new NTAuthorizeAttribute()]);
+
+        // Assert
+        access.Should().Be(ContractAccess.Unauthenticated);
+    }
+
+    [Fact]
+    public async Task NoContractUserAndNoRules_DoesNotAskTheProvider() {
+        // Arrange (the client registers no ContractUser)
+        var provider = new ChangingAuthenticationStateProvider(AuthorizerHost.Anonymous);
+        await using var host = AuthorizerHost.Build(provider, server: false);
+
+        // Act
+        await host.Authorizer().AuthorizeAsync([new AllowAnonymousAttribute()]);
+
+        // Assert
+        provider.Calls.Should().Be(0);
     }
 
     private sealed class SignedInRequirement : IAuthorizationRequirementData {

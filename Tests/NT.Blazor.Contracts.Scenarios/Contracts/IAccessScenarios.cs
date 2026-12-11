@@ -6,13 +6,17 @@ using NTResult;
 namespace NT.Blazor.Contracts.Scenarios.Contracts;
 
 /// <summary>
-///     Who may call what: an interface policy, a method policy stacked on it, roles plus a requirement the attribute carries itself, and an anonymous method.
+///     Who may call what: an interface policy, a method policy stacked on it, roles plus a requirement the attribute carries itself, and an anonymous method. One method answers with
+///     the caller's name, as the class sees it through IContractUser.
 /// </summary>
 [NTAuthorize(Policy = Policies.CanRead), NTApiVersion(1.0)]
 public interface IAccessScenarios {
 
     [NTHttpGet("/api/v{version:apiVersion}/access/read")]
     Task<string> GetReadAsync(CancellationToken cancellationToken = default);
+
+    [NTHttpGet("/api/v{version:apiVersion}/access/caller")]
+    Task<string> GetCallerAsync(CancellationToken cancellationToken = default);
 
     [NTHttpGet("/api/v{version:apiVersion}/access/write"), NTAuthorize(Policy = Policies.CanWrite)]
     Task<string> GetWriteAsync(CancellationToken cancellationToken = default);

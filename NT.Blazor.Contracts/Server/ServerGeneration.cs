@@ -16,6 +16,12 @@ internal static class ServerGeneration {
 
     private const string _tryAddScoped = "global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped";
 
+    private const string _getRequiredService = "global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService";
+
+    private const string _contractUser = "global::NT.Blazor.Contracts.ContractUser";
+
+    private const string _addEndpointFilter = "global::Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter";
+
     // "GetByEmail" -> "Get By Email", "ExportHTMLReport" -> "Export HTML Report"
     private static readonly Regex _wordBoundary = new(@"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
 
@@ -285,7 +291,7 @@ internal static class ServerGeneration {
         var w = new CodeWriter().Header(model.Namespace);
         w.Line("/// <summary>");
         w.Line($"/// Wraps <see cref=\"{name}\"/> and enforces the contract's [Authorize]/[AllowAnonymous] attributes for calls that");
-        w.Line("/// don't go through HTTP (interactive server rendering and prerendering).");
+        w.Line("/// don't go through HTTP (interactive server rendering and prerendering). Each call also sets IContractUser to the user it checked.");
         w.Line("/// </summary>");
         w.Open($"{model.Accessibility} sealed class {decoratorClass}({model.ImplementationType} inner, global::NT.Blazor.Contracts.IContractAuthorizer<{model.ContractType}> _authorizer) : {model.ContractType}");
         // Typed as the contract, so calls resolve through the interface (explicit implementations, generic methods)
@@ -324,10 +330,12 @@ internal static class ServerGeneration {
 
         w.Line("/// <summary>");
         w.Line("/// Registers every [GenerateEndpoints] class (used by the HTTP endpoints) and binds each contract to its");
-        w.Line("/// authorization decorator, which enforces [Authorize] for in-process calls.");
+        w.Line("/// authorization decorator, which enforces [Authorize] for in-process calls. Also registers IContractUser, the caller on every path.");
         w.Line("/// </summary>");
         w.Open("public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddNTContracts(this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
         w.Line($"{_tryAddScoped}(services, typeof(global::NT.Blazor.Contracts.IContractAuthorizer<>), typeof(global::NT.Blazor.Contracts.ContractAuthorizer<>));");
+        w.Line($"{_tryAddScoped}<{_contractUser}>(services);");
+        w.Line($"{_tryAddScoped}<global::NT.Blazor.Contracts.IContractUser>(services, static provider => {_getRequiredService}<{_contractUser}>(provider));");
         foreach (var model in models) {
             w.Line($"{_tryAddScoped}<{model.ImplementationType}>(services);");
             w.Line($"global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<{model.ContractType}, {Qualified(model.Namespace, model.ClassName + "AuthorizationDecorator")}>(services);");
@@ -341,6 +349,7 @@ internal static class ServerGeneration {
         w.Line("/// </summary>");
         w.Open("public static global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapNTContracts(this global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)");
         w.Line("var group = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGroup(endpoints, string.Empty);");
+        w.Line($"{_addEndpointFilter}(group, SetContractUser);");
         w.Line("var groups = new global::System.Collections.Generic.List<global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder> { group };");
         foreach (var model in models) {
             var permissionsClass = ContractGeneration.PermissionsClass(model.Contract!);
@@ -351,6 +360,7 @@ internal static class ServerGeneration {
                 w.Open();
                 w.Line($"var versioned = global::Microsoft.AspNetCore.Builder.IEndpointRouteBuilderExtensions.NewVersionedApi(endpoints, {Literal(model.ClassName)});");
                 w.Line("var api = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapGroup(versioned, string.Empty);");
+                w.Line($"{_addEndpointFilter}(api, SetContractUser);");
                 w.Line("groups.Add(api);");
                 foreach (var statement in model.Versions) {
                     w.Line(statement);
@@ -407,6 +417,28 @@ internal static class ServerGeneration {
         w.Close();
         w.Line("return conventions;");
         w.Close().Line();
+
+        w.Line("/// <summary>");
+        w.Line("/// Sets IContractUser from the request's user on every request, for contract calls from code outside Blazor and the contract endpoints, such as controllers and");
+        w.Line("/// other endpoints. Without it, those calls see an anonymous user. Call it after UseAuthentication().");
+        w.Line("/// </summary>");
+        w.Line("public static global::Microsoft.AspNetCore.Builder.IApplicationBuilder UseNTContractUser(this global::Microsoft.AspNetCore.Builder.IApplicationBuilder app) =>");
+        w.Line("    global::Microsoft.AspNetCore.Builder.UseExtensions.Use(app, static (global::Microsoft.AspNetCore.Http.HttpContext context, global::Microsoft.AspNetCore.Http.RequestDelegate next) =>");
+        w.Line("    {");
+        w.Line("        SetUser(context);");
+        w.Line("        return next(context);");
+        w.Line("    });");
+        w.Line();
+
+        w.Line("/// <summary>Sets IContractUser before the [GenerateEndpoints] class runs, so in-process contract calls it makes are checked against the request's user.</summary>");
+        w.Open("private static global::System.Threading.Tasks.ValueTask<object?> SetContractUser(global::Microsoft.AspNetCore.Http.EndpointFilterInvocationContext context, global::Microsoft.AspNetCore.Http.EndpointFilterDelegate next)");
+        w.Line("SetUser(context.HttpContext);");
+        w.Line("return next(context);");
+        w.Close().Line();
+
+        w.Line("private static void SetUser(global::Microsoft.AspNetCore.Http.HttpContext context) =>");
+        w.Line($"    {_getRequiredService}<{_contractUser}>(context.RequestServices).SetFromRequest(context.User);");
+        w.Line();
 
         w.Line("/// <summary>A JSON form field beside uploaded files; malformed JSON, or null for a required field, is a 400, as for a JSON body.</summary>");
         w.Open("private static T? FormJson<T>(string json, global::System.Text.Json.JsonSerializerOptions options, string name, bool required)");
