@@ -516,7 +516,7 @@ Task<INTResult> AttachAsync(int id, [NTFile(ContentType = nameof(contentTypes), 
     IReadOnlyList<string> contentTypes, IReadOnlyList<string> fileNames, IEnumerable<AttachmentInfo> details, string? note = null);
 ```
 
-- **Client:** the content types and file names must line up one to one with the streams, or the call throws `ArgumentException` before sending (and a malformed content type throws `FormatException`). Without a `FileName` the part is sent under the parameter's name, with warning **NTBC0014**. The streams stay yours: dispose them after the call.
+- **Client:** any file name arrives as it is, quotes and non-English letters included. The content types and file names must line up one to one with the streams, or the call throws `ArgumentException` before sending (and a malformed content type throws `FormatException`). Without a `FileName` the part is sent under the parameter's name, with warning **NTBC0014**. The streams stay yours: dispose them after the call.
 - **Server:** your class gets each upload's `OpenReadStream()`, and the parameters `[NTFile]` names are filled from the upload's own content type and file name, so they always match. Both come from the client, so treat them as untrusted: never build a path from the file name (`Path.GetFileName` at the very least). A missing non-nullable file or field is a 400, and so is malformed JSON in a field.
 - **Antiforgery:** file endpoints check the page's antiforgery token, which generated Blazor clients send (see [Antiforgery](#antiforgery)).
 

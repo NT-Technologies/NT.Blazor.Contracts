@@ -54,6 +54,24 @@ public class FileTests {
         FileNameOf(form.Single()).Should().Be("upload");
     }
 
+    [Theory]
+    [InlineData("a\"b.txt", "a_b.txt")]
+    [InlineData("a\\", "a_")] // would escape the closing quote
+    [InlineData("a\r\nb", "a__b")]
+    public void FileNameAHeaderCannotQuote_IsSentWholeInTheExtendedParameter(string fileName, string fallback) {
+        // Arrange
+        using var form = new MultipartFormDataContent();
+        using var stream = new MemoryStream();
+
+        // Act
+        Http.File(form, "upload", stream, "text/plain", fileName);
+
+        // Assert: servers read filename* first, and older ones get a usable filename
+        var part = form.Single();
+        part.Headers.ContentDisposition!.FileNameStar.Should().Be(fileName);
+        FileNameOf(part).Should().Be(fallback);
+    }
+
     [Fact]
     public void BlankContentType_LeavesTheContentTypeUnset() {
         // Arrange

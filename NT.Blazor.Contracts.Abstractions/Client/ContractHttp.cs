@@ -44,7 +44,11 @@ public static class ContractHttp {
         if (!string.IsNullOrWhiteSpace(contentType)) {
             part.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
         }
-        form.Add(part, name, string.IsNullOrWhiteSpace(fileName) ? name : fileName);
+
+        // MultipartFormDataContent throws for a quote or a control character in a file name, and sends a last backslash as an escaped quote. The name goes whole in filename*, which servers prefer
+        var file = string.IsNullOrWhiteSpace(fileName) ? name : fileName;
+        form.Add(part, name, string.Concat(file.Select(c => c is '"' or '\\' || char.IsControl(c) ? '_' : c)));
+        part.Headers.ContentDisposition!.FileNameStar = file;
     }
 
     /// <summary>
@@ -216,7 +220,7 @@ public static class ContractHttp {
     }
 
     /// <summary>
-    ///     A value as the endpoints parse it: invariant culture, round-trip dates. Null for null.
+    ///     A value as the endpoints parse it: invariant culture, round-trip dates, URIs as they were written. Null for null.
     /// </summary>
     public static string? Text<T>(T value) => value switch {
         null => null,
@@ -224,6 +228,8 @@ public static class ContractHttp {
         DateTimeOffset date => date.ToString("O", CultureInfo.InvariantCulture),
         DateOnly date => date.ToString("O", CultureInfo.InvariantCulture),
         TimeOnly time => time.ToString("O", CultureInfo.InvariantCulture),
+        // ToString() unescapes the URI, which can change it
+        Uri uri => uri.OriginalString,
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString(),
     };

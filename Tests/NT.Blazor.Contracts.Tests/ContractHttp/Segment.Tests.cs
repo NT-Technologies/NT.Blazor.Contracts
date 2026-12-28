@@ -21,6 +21,18 @@ public class SegmentTests {
     }
 
     [Fact]
+    public void Uri_KeepsItsEscapes() {
+        // Arrange (Uri.ToString() would unescape the space, and drop it at the end)
+        var uri = new Uri("https://example.test/a%20");
+
+        // Act
+        var segment = Http.Segment(uri);
+
+        // Assert
+        Uri.UnescapeDataString(segment).Should().Be("https://example.test/a%20");
+    }
+
+    [Fact]
     public void NullableValueType_Null_ThrowsArgumentException() {
         // Arrange / Act
         var act = () => Http.Segment<int?>(null);
