@@ -629,6 +629,7 @@ public interface IThingRepository
 - **Server:** each versioned contract is mapped as its own Asp.Versioning API with the declared versions (`Deprecated = true` makes a version deprecated), and `[MapToApiVersion]` narrows a method. `WebApp` needs the `Asp.Versioning.Http` package and `builder.Services.AddApiVersioning()`; without the package the build fails with **NTBC0012**.
 - **Client:** each method calls the highest version it supports: its `[MapToApiVersion]`/`[NTApiVersion]` versions, otherwise the interface's. The version goes in the `{...:apiVersion}` route segment if there is one, otherwise in the `api-version` query string, which are Asp.Versioning's default readers. If you configure other readers on the server, keep one of these.
 - A version-neutral method can't have an `{...:apiVersion}` segment, because the client would have nothing to put in it (**NTBC0013**).
+- A version Asp.Versioning can't read, such as `"2023-99-99"` or `"v1"`, fails the build with **NTBC0019**. Write a number (`"2.0"`), a date (`"2024-06-30"`) or both (`"2024-06-30.2.0"`), with an optional status that starts with a letter (`"2.0-beta.1"`).
 - The version segment is never bound to a method parameter: a parameter with the same name, such as `uint version`, is an ordinary query value.
 
 ## Diagnostics
@@ -653,6 +654,7 @@ public interface IThingRepository
 | NTBC0016 | Warning | Server: an MVC filter (or `[IgnoreAntiforgeryToken]`) on the implementation class or its methods is ignored, because generated endpoints don't run MVC filters (see [Endpoint attributes](#endpoint-attributes)) |
 | NTBC0017 | Warning | A contract call's `HttpResponseMessage` is never disposed, so its connection stays in use (see [Client](#client)) |
 | NTBC0018 | Error | The project references a different version of `NT.Blazor.Contracts.Abstractions` than the generator's (see [Setup](#setup)) |
+| NTBC0019 | Error | An `[NTApiVersion]`, `[ApiVersion]` or `[MapToApiVersion]` on the contract holds a version Asp.Versioning can't read (see [API versioning](#api-versioning)) |
 
 ## License
 
