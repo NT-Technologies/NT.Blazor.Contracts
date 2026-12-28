@@ -180,7 +180,8 @@ public static class ContractHttp {
                 : await response.Content.ReadFromJsonAsync(TypeInfo<T>(json), cancellationToken).ConfigureAwait(false);
             return new ContractResponse<T>(response, content, null);
         }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException) {
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException) {
+            // InvalidOperationException: a charset .NET doesn't know. Guessing another could corrupt the content without anyone noticing
             return new ContractResponse<T>(response, default, exception);
         }
     }

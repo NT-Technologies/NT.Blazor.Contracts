@@ -278,7 +278,7 @@ How requests are sent (`ContractHttp` in Abstractions):
 - Values go into the route, query string and form fields with the invariant culture and round-trip dates (ISO `yyyy-MM-dd` for `DateOnly`), the way the endpoints parse them. Collections repeat the key (`ids=1&ids=2`); a `KeyValuePair` goes as `key,value`.
 - A fixed `[NTHeaders("Content-Type: ...")]` replaces the JSON default on the body (e.g. `application/json-patch+json`).
 - Bodies are JSON. `string` results are read as text and `Stream` results as the response stream, handed over as it arrives (dispose it when done); everything else is JSON.
-- Failures don't throw from `_api`: an unsuccessful status gives a `ContractException` in `Error`, and a failed connection or `HttpClient` timeout gives the `HttpRequestException` (with no `Response`). Cancelling your own token still throws.
+- Failures don't throw from `_api`: an unsuccessful status gives a `ContractException` in `Error`, and a failed connection or `HttpClient` timeout gives the `HttpRequestException` (with no `Response`). A successful body that can't be read gives its exception in `Error` too: a `JsonException`, or an `InvalidOperationException` for a charset .NET doesn't know (`utf8` without the hyphen, `windows-1252`). An unsuccessful one in such a charset is read as UTF-8, so `ContractException.Content` still has it. Cancelling your own token still throws.
 - Each request carries its contract type and method name in `HttpRequestMessage.Options` (`ContractHttp.ContractKey`, `ContractHttp.MethodKey`) for message handlers. Add authorization headers and other request changes with handlers (`ConfigureHttpClient`).
 
 ## Server
