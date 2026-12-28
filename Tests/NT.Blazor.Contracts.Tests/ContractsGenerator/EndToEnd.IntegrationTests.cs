@@ -61,7 +61,7 @@ public class EndToEndIntegrationTests {
         var client = GeneratorHarness.Run(TestSources.Versions).Source("ThingClient.HttpClient.g.cs");
 
         // Assert
-        client.Should().Contain($"Request(_client, \"GET\", \"{url}\",");
+        client.Should().Contain($"Request(__client, \"GET\", \"{url}\",");
     }
 
     [Theory]

@@ -160,10 +160,10 @@ internal static class SymbolHelpers {
     }
 
     /// <summary>
-    ///     Escapes identifiers that are C# keywords.
+    ///     Escapes identifiers that are C# keywords, and <c>await</c>, which is one inside the async methods the generator writes.
     /// </summary>
     public static string Id(string name) =>
-        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
+        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || name == "await" ? "@" + name : name;
 
     public static bool IsAllowAnonymous(AttributeData attribute) => Implements(attribute, "Microsoft.AspNetCore.Authorization.IAllowAnonymous");
 
@@ -305,7 +305,7 @@ internal static class SymbolHelpers {
     ///     Defaults are copied except onto generic methods, which are implemented explicitly, where C# ignores them (CS1066).
     /// </summary>
     public static MethodShape Shape(IMethodSymbol method) => new(
-        method.Name,
+        Id(method.Name),
         Fqn(method.ReturnType),
         Parameters(method, !method.IsGenericMethod),
         string.Join(", ", method.Parameters.Select(p => Id(p.Name))),

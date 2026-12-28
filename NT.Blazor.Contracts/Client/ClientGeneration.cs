@@ -130,16 +130,16 @@ internal static class ClientGeneration {
         public string Send { get; } = send;
 
         public static Response Api(ITypeSymbol? content) => content is null
-            ? new("global::System.Threading.Tasks.Task<global::NT.Blazor.Contracts.IContractResponse>", $"{_contractHttp}.SendAsync(_client, __request, {{0}})")
+            ? new("global::System.Threading.Tasks.Task<global::NT.Blazor.Contracts.IContractResponse>", $"{_contractHttp}.SendAsync(__client, __request, {{0}})")
             : new($"global::System.Threading.Tasks.Task<global::NT.Blazor.Contracts.IContractResponse<{Fqn(content)}>>", AsyncItem(content) is { } item
-                ? $"{_contractHttp}.StreamAsync<{Fqn(item)}>(_client, __request, __json, {{0}})"
-                : $"{_contractHttp}.SendAsync<{Fqn(content)}>(_client, __request, __json, {{0}})");
+                ? $"{_contractHttp}.StreamAsync<{Fqn(item)}>(__client, __request, __json, {{0}})"
+                : $"{_contractHttp}.SendAsync<{Fqn(content)}>(__client, __request, __json, {{0}})");
 
         /// <summary>IContractResponse, IContractResponse&lt;T&gt; or HttpResponseMessage.</summary>
         public static Response For(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString() switch {
             "NT.Blazor.Contracts.IContractResponse<T>" => Api(((INamedTypeSymbol)type).TypeArguments[0]),
             "NT.Blazor.Contracts.IContractResponse" => Api(null),
-            _ => new("global::System.Threading.Tasks.Task<global::System.Net.Http.HttpResponseMessage>", "_client.SendAsync(__request, global::System.Net.Http.HttpCompletionOption.ResponseHeadersRead, {0})"),
+            _ => new("global::System.Threading.Tasks.Task<global::System.Net.Http.HttpResponseMessage>", "__client.SendAsync(__request, global::System.Net.Http.HttpCompletionOption.ResponseHeadersRead, {0})"),
         };
     }
 
@@ -167,7 +167,7 @@ internal static class ClientGeneration {
         }
         var path = version is null ? request.Path : ApiVersions.Apply(request.Path, version);
 
-        // Locals start with "__" so they can't collide with the contract's parameter names (paged methods often take "request")
+        // Locals and the client's own names start with "__" so they can't collide with the contract's parameter names (paged methods often take "request")
         var body = new List<string>();
         var query = request.Parameters.Where(p => p.Binding is ContractRequest.Binding.Query or ContractRequest.Binding.QueryObject).ToList();
         if (query.Count > 0) {
@@ -211,7 +211,7 @@ internal static class ClientGeneration {
             url.Add($"{_contractHttp}.QueryString(__query, {(ContractRequest.Placeholder.Replace(path, "").Contains("?") ? "'&'" : "'?'")})");
         }
 
-        body.Add($"var __request = {_contractHttp}.Request(_client, {Literal(request.Verb)}, {string.Join(" + ", url)}, typeof({Fqn(contract)}), {Literal(method.Name)});");
+        body.Add($"var __request = {_contractHttp}.Request(__client, {Literal(request.Verb)}, {string.Join(" + ", url)}, typeof({Fqn(contract)}), {Literal(method.Name)});");
 
         // The body first: headers that belong to the content go on it
         foreach (var p in request.Parameters.Where(p => p.Binding == ContractRequest.Binding.Body)) {
@@ -301,7 +301,7 @@ internal static class ClientGeneration {
         w.Line("/// The contract's methods over HTTP, returning responses the client converts to the contract's return types. Requests");
         w.Line("/// are built here at compile time, without reflection.");
         w.Line("/// </summary>");
-        w.Open("private sealed class Transport(global::System.Net.Http.HttpClient _client)");
+        w.Open("private sealed class Transport(global::System.Net.Http.HttpClient __client)");
         var first = true;
         foreach (var method in model.Methods.Where(m => m.Transport is not null)) {
             if (!first) {
@@ -396,7 +396,7 @@ internal static class ClientGeneration {
             return;
         }
 
-        var call = $"_api.{m.Name}{m.TypeParameters}({m.Arguments})";
+        var call = $"this._api.{m.Name}{m.TypeParameters}({m.Arguments})";
         var isValueTask = m.Await is AwaitKind.ValueTask or AwaitKind.ValueTaskOfT;
         var returns = m.ReturnsValue ? "return " : "";
 
