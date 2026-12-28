@@ -135,30 +135,19 @@ public class EmitRegistrationTests {
         exception.Which.StatusCode.Should().Be(400);
     }
 
-    [Fact]
-    public async Task NonNullableFormJsonField_WithJsonObject_IsBound() {
+    [Theory]
+    [InlineData("/required", "{\"id\":4}", "4")]
+    [InlineData("/optional", "null", "none")]
+    public async Task FormJsonField_WithAnAcceptedValue_IsBound(string path, string json, string expected) {
         // Arrange
         await using var app = await TestHost.StartAsync(GeneratorHarness.CompileAndLoad(_uploadSource));
 
         // Act
-        var response = await TestHost.Client(app).PostAsync("/required", Upload("{\"id\":4}"), TestContext.Current.CancellationToken);
+        var response = await TestHost.Client(app).PostAsync(path, Upload(json), TestContext.Current.CancellationToken);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("4");
-    }
-
-    [Fact]
-    public async Task NullableFormJsonField_WithJsonNull_IsAccepted() {
-        // Arrange
-        await using var app = await TestHost.StartAsync(GeneratorHarness.CompileAndLoad(_uploadSource));
-
-        // Act
-        var response = await TestHost.Client(app).PostAsync("/optional", Upload("null"), TestContext.Current.CancellationToken);
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("none");
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(expected);
     }
 
     private static IAntiforgeryMetadata? AntiforgeryOf(Microsoft.AspNetCore.Builder.WebApplication app, string endpointName) =>

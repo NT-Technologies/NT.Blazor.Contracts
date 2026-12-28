@@ -120,30 +120,19 @@ public class FileParametersTests {
         result.Should().Be("hello|text/plain|a.txt");
     }
 
-    [Fact]
-    public async Task OptionalFileLeftOut_ReachesTheImplementationAsNullWithNullDetails() {
+    [Theory]
+    [InlineData("/optional", "none||")]
+    [InlineData("/required-details", "none|null|null")] // the details parameters aren't nullable: still null, not an exception
+    public async Task OptionalFileLeftOut_ReachesTheImplementationAsNullWithNullDetails(string path, string expected) {
         // Arrange
         await using var app = await TestHost.StartAsync(GeneratorHarness.CompileAndLoad(_source));
         using var form = Form(("unrelated", "x", null, null));
 
         // Act
-        var result = await Post(app, "/optional", form);
+        var result = await Post(app, path, form);
 
         // Assert
-        result.Should().Be("none||");
-    }
-
-    [Fact]
-    public async Task OptionalFileLeftOut_PassesNullDetailsToNonNullableParameters() {
-        // Arrange
-        await using var app = await TestHost.StartAsync(GeneratorHarness.CompileAndLoad(_source));
-        using var form = Form(("unrelated", "x", null, null));
-
-        // Act
-        var result = await Post(app, "/required-details", form);
-
-        // Assert: the details of a file that was not sent are null, not an exception
-        result.Should().Be("none|null|null");
+        result.Should().Be(expected);
     }
 
     [Fact]
