@@ -4,6 +4,8 @@
   <PropertyGroup>
     <WarningLevel>8</WarningLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- xUnit projects run on Microsoft Testing Platform when started directly too, not only through dotnet test (global.json) -->
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
 
   <!-- Package metadata shared by both packages; the generated code calls Abstractions, so they ship in lockstep -->
