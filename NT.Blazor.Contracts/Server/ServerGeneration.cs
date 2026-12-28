@@ -293,7 +293,7 @@ internal static class ServerGeneration {
         w.Line($"/// Wraps <see cref=\"{name}\"/> and enforces the contract's [Authorize]/[AllowAnonymous] attributes for calls that");
         w.Line("/// don't go through HTTP (interactive server rendering and prerendering). Each call also sets IContractUser to the user it checked.");
         w.Line("/// </summary>");
-        w.Open($"{model.Accessibility} sealed class {decoratorClass}({model.ImplementationType} inner, global::NT.Blazor.Contracts.IContractAuthorizer<{model.ContractType}> _authorizer) : {model.ContractType}");
+        w.Open($"{model.Accessibility} sealed class {decoratorClass}({model.ImplementationType} inner, global::NT.Blazor.Contracts.IContractAuthorizer<{model.ContractType}> __authorizer) : {model.ContractType}");
         // Typed as the contract, so calls resolve through the interface (explicit implementations, generic methods)
         w.Line($"private readonly {model.ContractType} _inner = inner;");
 
@@ -561,7 +561,7 @@ internal static class ServerGeneration {
         var m = method.Shape;
         var access = m.Access;
         var signature = m.Signature;
-        var call = $"_inner.{m.Name}{m.TypeParameters}({m.Arguments})";
+        var call = $"this._inner.{m.Name}{m.TypeParameters}({m.Arguments})";
 
         if (m.Await == AwaitKind.None || m.ByRef) {
             // NTBC0006 (or NTBC0005 for by-reference parameters, which an async method can't have) is reported for this method; fail closed rather than skipping authorization
@@ -572,12 +572,12 @@ internal static class ServerGeneration {
         w.Open($"{access}async {signature}");
         if (method.Failure is not null) {
             // Result-returning methods report a denied call as a failed result, the same shape the HTTP client returns
-            w.Line($"var access = await _authorizer.AuthorizeAsync({metadata});");
-            var argument = method.FailureTakesAccess ? "access" : "global::NT.Blazor.Contracts.ContractAuthorizerExtensions.CreateException(access)";
-            w.Line($"if (access != global::NT.Blazor.Contracts.ContractAccess.Allowed) return {method.Failure}({argument});");
+            w.Line($"var __access = await __authorizer.AuthorizeAsync({metadata});");
+            var argument = method.FailureTakesAccess ? "__access" : "global::NT.Blazor.Contracts.ContractAuthorizerExtensions.CreateException(__access)";
+            w.Line($"if (__access != global::NT.Blazor.Contracts.ContractAccess.Allowed) return {method.Failure}({argument});");
         }
         else {
-            w.Line($"await global::NT.Blazor.Contracts.ContractAuthorizerExtensions.EnsureAuthorizedAsync(_authorizer, {metadata});");
+            w.Line($"await global::NT.Blazor.Contracts.ContractAuthorizerExtensions.EnsureAuthorizedAsync(__authorizer, {metadata});");
         }
         // No ConfigureAwait(false) here: the decorator must be transparent, so the implementation runs on the
         // caller's (circuit's) synchronization context exactly as a direct call would. The authorizer itself uses

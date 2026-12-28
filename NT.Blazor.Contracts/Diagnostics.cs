@@ -46,6 +46,11 @@ internal static class Diagnostics {
         "[{0}] on '{1}' is ignored; put authorization attributes on the contract interface",
         _category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor InvalidApiVersion = new(
+        "NTBC0019", "API version isn't valid",
+        "'{0}' on '{1}' isn't a valid API version; use a number (2.0), a date (2024-06-30) or both (2024-06-30.2.0), with an optional status (2.0-beta)",
+        _category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor MustBePartial = new(
         "NTBC0001", "Class must be partial",
         "'{0}' must be declared partial to use [GenerateHttpClient]",
@@ -101,7 +106,7 @@ internal static class Diagnostics {
     private static readonly Dictionary<string, DiagnosticDescriptor> _byId = new[] {
         MustBePartial, UnsupportedClass, NoContract, ClientMissingHttpAttribute, EndpointSkipped, NotAwaitable, DuplicateEndpointName, ImplementationAuthorizationIgnored, OverloadPermissionsDiffer,
         AmbiguousConverter, VersioningNotReferenced, NeutralRouteHasVersion, FileWithoutName,
-        PrimaryConstructorWithoutHttpClient, FilterIgnored,
+        PrimaryConstructorWithoutHttpClient, FilterIgnored, InvalidApiVersion,
     }.ToDictionary(d => d.Id);
 
     public static void Report(SourceProductionContext context, IEnumerable<DiagnosticInfo> diagnostics) {

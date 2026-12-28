@@ -53,6 +53,23 @@ public class CreateAsyncTests {
         exception.Uri.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("utf8")]
+    [InlineData("windows-1252")]
+    public async Task UnknownCharset_ReadsTheBodyAsUtf8(string charset) {
+        // Arrange
+        var content = new ByteArrayContent("caf\u00e9"u8.ToArray());
+        content.Headers.TryAddWithoutValidation("Content-Type", $"text/plain; charset={charset}");
+        using var response = Response(HttpStatusCode.BadGateway, content);
+
+        // Act
+        var exception = await ContractExc.CreateAsync(response, TestContext.Current.CancellationToken);
+
+        // Assert
+        exception.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        exception.Content.Should().Be("caf\u00e9");
+    }
+
     [Fact]
     public async Task BodyReadThrowsHttpRequestException_StillCreatedWithNullContent() {
         // Arrange

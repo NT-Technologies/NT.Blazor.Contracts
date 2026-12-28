@@ -21,7 +21,9 @@ internal static class ContractGeneration {
         var permissions = methods.ToList();
         var diagnostics = permissions.Where(m => m.RequiresAuthorization).GroupBy(m => m.MethodName)
             .Where(overloads => overloads.Select(m => m.Metadata).Distinct().Count() > 1)
-            .Select(overloads => DiagnosticInfo.Create(Diagnostics.OverloadPermissionsDiffer, location, $"{contract.Name}.{overloads.Key}", CheckName(overloads.Key)));
+            .Select(overloads => DiagnosticInfo.Create(Diagnostics.OverloadPermissionsDiffer, location, $"{contract.Name}.{overloads.Key}", CheckName(overloads.Key)))
+            .Concat(ApiVersions.Invalid(contract)
+                .Select(v => DiagnosticInfo.Create(Diagnostics.InvalidApiVersion, v.Attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? location, v.Version, v.Target)));
 
         return new ContractModel(Namespace(contract), UniqueName(contract), Fqn(contract),
             new EquatableArray<PermissionInfo>([.. permissions]), new EquatableArray<DiagnosticInfo>([.. diagnostics]));

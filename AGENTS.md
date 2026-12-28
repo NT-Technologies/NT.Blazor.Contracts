@@ -28,7 +28,7 @@ These instructions apply to the whole repository. Work under `Tests/*` also foll
 - The .NET SDK is pinned in `global.json`, and warnings are errors.
 - Before finishing, run:
   - `dotnet build NT.Blazor.Contracts.slnx`
-  - `dotnet test NT.Blazor.Contracts.slnx`
+  - `dotnet test --solution NT.Blazor.Contracts.slnx`
   - `dotnet format NT.Blazor.Contracts.slnx --verify-no-changes`
 - CI fails below 90% coverage of both packages (`.github/workflows/build-template.yml`). Exclude code from coverage only where a test would prove nothing.
 - To try a local build in an app, follow [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -45,3 +45,4 @@ These instructions apply to the whole repository. Work under `Tests/*` also foll
 
 - Never commit secrets or environment-specific configuration.
 - Keep code, docs and tests free of names from the apps this library was extracted from. Use generic names (`Item`, `IMyRepository`).
+

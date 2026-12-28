@@ -44,6 +44,8 @@ jobs:
             project: Tests/NT.Blazor.Contracts.Tests/NT.Blazor.Contracts.Tests.csproj
           - name: scenarios
             project: Tests/NT.Blazor.Contracts.Scenarios/NT.Blazor.Contracts.Scenarios.csproj
+          - name: properties
+            project: Tests/NT.Blazor.Contracts.PropertyTests/NT.Blazor.Contracts.PropertyTests.csproj
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -63,7 +65,7 @@ jobs:
         run: dotnet tool install --global dotnet-coverage
 
       - name: Run .NET tests with coverage
-        run: dotnet-coverage collect --settings ./.github/code-coverage.config --output ./TestResults/${{ matrix.name }}.cobertura.xml --output-format cobertura dotnet test ${{ matrix.project }} --no-build --configuration ${{ inputs.configuration }} --results-directory ./TestResults -v minimal
+        run: dotnet-coverage collect --settings ./.github/code-coverage.config --output ./TestResults/${{ matrix.name }}.cobertura.xml --output-format cobertura dotnet test --project ${{ matrix.project }} --no-build --configuration ${{ inputs.configuration }}
 
       - name: Upload coverage shard
         uses: actions/upload-artifact@v7

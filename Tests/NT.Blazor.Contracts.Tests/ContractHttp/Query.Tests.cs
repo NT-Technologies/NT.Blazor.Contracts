@@ -139,27 +139,17 @@ public class QueryTests {
         Http.QueryString(query, '&').Should().BeEmpty();
     }
 
-    [Fact]
-    public void QueryString_QuestionMark_ReplacesTheLeadingAmpersand() {
+    [Theory]
+    [InlineData('?', "?a=1&b=2")]
+    [InlineData('&', "&a=1&b=2")] // continues a route's own query
+    public void QueryString_StartsWithThePrefix(char first, string expected) {
         // Arrange
         var query = new StringBuilder("&a=1&b=2");
 
         // Act
-        var result = Http.QueryString(query, '?');
+        var result = Http.QueryString(query, first);
 
         // Assert
-        result.Should().Be("?a=1&b=2");
-    }
-
-    [Fact]
-    public void QueryString_Ampersand_ContinuesARoutesOwnQuery() {
-        // Arrange
-        var query = new StringBuilder("&a=1&b=2");
-
-        // Act
-        var result = Http.QueryString(query, '&');
-
-        // Assert
-        result.Should().Be("&a=1&b=2");
+        result.Should().Be(expected);
     }
 }

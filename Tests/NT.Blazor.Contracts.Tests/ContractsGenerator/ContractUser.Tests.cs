@@ -64,25 +64,15 @@ public class ContractUserTests {
 
     private static readonly Lazy<Assembly> _assembly = new(() => GeneratorHarness.CompileAndLoad(_callers));
 
-    [Fact]
-    public async Task HttpCall_ClassSeesTheRequestUser() {
+    [Theory]
+    [InlineData("/api/caller")]
+    [InlineData("/api/caller/anonymous")] // [AllowAnonymous]
+    public async Task HttpCall_ClassSeesTheRequestUser(string path) {
         // Arrange
         await using var app = await StartAsync();
 
         // Act
-        var name = await TestHost.Client(app, "member").GetStringAsync("/api/caller", TestContext.Current.CancellationToken);
-
-        // Assert
-        name.Should().Be("member");
-    }
-
-    [Fact]
-    public async Task HttpCallToAllowAnonymousMethod_ClassSeesTheRequestUser() {
-        // Arrange
-        await using var app = await StartAsync();
-
-        // Act
-        var name = await TestHost.Client(app, "member").GetStringAsync("/api/caller/anonymous", TestContext.Current.CancellationToken);
+        var name = await TestHost.Client(app, "member").GetStringAsync(path, TestContext.Current.CancellationToken);
 
         // Assert
         name.Should().Be("member");

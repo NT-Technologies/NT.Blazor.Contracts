@@ -20,7 +20,7 @@ public class ParseTests {
     [InlineData("[NTApiVersion(\"2023-01-01.1.0\"), NTApiVersion(\"2023-01-01.1.5\")]", "2023-01-01.1.5")] // a dated string with major and minor
     [InlineData("[NTApiVersion(\"2023-01-01\"), NTApiVersion(\"2023-01-01-beta\")]", "2023-01-01")]
     [InlineData("[NTApiVersion(\"2023-01-01\"), NTApiVersion(\"9.0\")]", "2023-01-01")]                   // any group date beats an ungrouped version
-    [InlineData("[NTApiVersion(\"1.0\"), NTApiVersion(\"not a version\")]", "1.0")]                       // a version that can't be read is left out
+    [InlineData("[NTApiVersion(2.0, \"\")]", "2.0")]                                                        // an empty status is no status
     public async Task InterfaceDeclaringVersionsInEveryShape_SendsTheHighest(string interfaceAttributes, string expected) {
         // Arrange
         var url = await HighestTests.RequestUrlAsync(interfaceAttributes, "", "/api/things");

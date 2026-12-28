@@ -252,6 +252,7 @@ What gets generated:
 |---|---|
 | `_api` | The contract's routes over HTTP, returning `Task<IContractResponse<MyDto>>` for `Task<MyDto>` and `Task<IContractResponse>` for `Task`. Use it in your custom methods, and convert with `ContractResponses` or your own converter. An async contract method gets an async transport method. |
 | Constructor `(HttpClient)` | Only generated if you declare no constructor. A primary constructor needs an `HttpClient` parameter, which `_api` is built from (**NTBC0015** otherwise), e.g. `partial class MyRepository(HttpClient http, ILogger<MyRepository> log)`. In a constructor you write, assign `_api = CreateApi(httpClient);`. |
+| Reserved names | The client's own members are `_api`, `Transport`, `CreateApi`, `CreateJsonOptions` and `ConfigureJson`, so don't give a contract method one of these names. |
 | `ConfigureJson` | Optional partial hook for the JSON options, which start from the web defaults: `static partial void ConfigureJson(JsonSerializerOptions o) => o.TypeInfoResolverChain.Insert(0, MyJsonContext.Default);`. The endpoints use the server's `JsonOptions` (`ConfigureHttpJsonOptions`), so apply custom settings, such as enums as strings or extra converters, on both sides. A trimmed app with reflection-based JSON turned off must set a source-generated context here. |
 | Forwarding methods | One per contract method you didn't implement. Each converts `_api`'s response to the contract's return type: with a [registered converter](#results-and-converters) if one matches, otherwise with `ContractResponses`. A method that can't be sent over HTTP throws `NotSupportedException` (warning **NTBC0004**, with the reason). |
 | `ContractResponses` (Abstractions) | `ContentAsync(response)` returns the content (`default`, such as `null`, for a `204 No Content`) and `EnsureSuccessAsync(response)` just checks success. Both throw `UnauthorizedAccessException` for `401`/`403`, the same exception the server decorator throws, so components can catch one exception type for both render modes. Other failures throw the response's `Error`: a `ContractException` (status code, body) or the `HttpRequestException` when no response arrived. |
@@ -276,9 +277,10 @@ A `Dispose()` inside an `if` counts for every path. When you dispose a response 
 
 How requests are sent (`ContractHttp` in Abstractions):
 - Values go into the route, query string and form fields with the invariant culture and round-trip dates (ISO `yyyy-MM-dd` for `DateOnly`), the way the endpoints parse them. Collections repeat the key (`ids=1&ids=2`); a `KeyValuePair` goes as `key,value`.
+- A header value with a line break or a null character throws `ArgumentException` before sending, because a line break would add headers of its own to the request.
 - A fixed `[NTHeaders("Content-Type: ...")]` replaces the JSON default on the body (e.g. `application/json-patch+json`).
 - Bodies are JSON. `string` results are read as text and `Stream` results as the response stream, handed over as it arrives (dispose it when done); everything else is JSON.
-- Failures don't throw from `_api`: an unsuccessful status gives a `ContractException` in `Error`, and a failed connection or `HttpClient` timeout gives the `HttpRequestException` (with no `Response`). Cancelling your own token still throws.
+- Failures don't throw from `_api`: an unsuccessful status gives a `ContractException` in `Error`, and a failed connection or `HttpClient` timeout gives the `HttpRequestException` (with no `Response`). A successful body that can't be read gives its exception in `Error` too: a `JsonException`, or an `InvalidOperationException` for a charset .NET doesn't know (`utf8` without the hyphen, `windows-1252`). An unsuccessful one in such a charset is read as UTF-8, so `ContractException.Content` still has it. Cancelling your own token still throws.
 - Each request carries its contract type and method name in `HttpRequestMessage.Options` (`ContractHttp.ContractKey`, `ContractHttp.MethodKey`) for message handlers. Add authorization headers and other request changes with handlers (`ConfigureHttpClient`).
 
 ## Server
@@ -515,7 +517,7 @@ Task<INTResult> AttachAsync(int id, [NTFile(ContentType = nameof(contentTypes), 
     IReadOnlyList<string> contentTypes, IReadOnlyList<string> fileNames, IEnumerable<AttachmentInfo> details, string? note = null);
 ```
 
-- **Client:** the content types and file names must line up one to one with the streams, or the call throws `ArgumentException` before sending (and a malformed content type throws `FormatException`). Without a `FileName` the part is sent under the parameter's name, with warning **NTBC0014**. The streams stay yours: dispose them after the call.
+- **Client:** any file name arrives as it is, quotes and non-English letters included. The content types and file names must line up one to one with the streams, or the call throws `ArgumentException` before sending (and a malformed content type throws `FormatException`). Without a `FileName` the part is sent under the parameter's name, with warning **NTBC0014**. The streams stay yours: dispose them after the call.
 - **Server:** your class gets each upload's `OpenReadStream()`, and the parameters `[NTFile]` names are filled from the upload's own content type and file name, so they always match. Both come from the client, so treat them as untrusted: never build a path from the file name (`Path.GetFileName` at the very least). A missing non-nullable file or field is a 400, and so is malformed JSON in a field.
 - **Antiforgery:** file endpoints check the page's antiforgery token, which generated Blazor clients send (see [Antiforgery](#antiforgery)).
 
@@ -529,7 +531,7 @@ A method whose value is `IAsyncEnumerable<T>` streams it as the server produces 
 ```
 
 - **Server:** without a converter the endpoint returns `TypedResults.ServerSentEvents(...)`, one JSON event per item (a string item is sent as text). With result types, register a converter that's more specific than the general one, such as `Task<IResult> ToServerSentEventsAsync<T>(Task<INTResult<IAsyncEnumerable<T>>>)` returning `TypedResults.ServerSentEvents(result.Value)` on success and `result.ToIResult()` otherwise.
-- **Client:** `ContractHttp.StreamAsync` asks for `text/event-stream` (or a JSON array), returns once the headers arrive, and parses items as they come. The enumerable owns the response once you start enumerating: finishing, or disposing the enumerator after the first item is requested, releases it. If you might not enumerate at all, dispose the `IContractResponse`, which releases it in every case (and ends a stream in progress). So a client converter must not dispose a successful streamed response, e.g. `ToNTStreamAsync<T>(Task<IContractResponse<IAsyncEnumerable<T>>>)` that disposes only failures. The default `ContractResponses.ContentAsync` already leaves it open.
+- **Client:** `ContractHttp.StreamAsync` asks for `text/event-stream` (or a JSON array), returns once the headers arrive, and parses items as they come. In a stream of `string`, server-sent events turn every line break into `\n`; stream an object with the text in it to keep `\r\n`. The enumerable owns the response once you start enumerating: finishing, or disposing the enumerator after the first item is requested, releases it. If you might not enumerate at all, dispose the `IContractResponse`, which releases it in every case (and ends a stream in progress). So a client converter must not dispose a successful streamed response, e.g. `ToNTStreamAsync<T>(Task<IContractResponse<IAsyncEnumerable<T>>>)` that disposes only failures. The default `ContractResponses.ContentAsync` already leaves it open.
 - The contract method must return a task of the stream; a bare `IAsyncEnumerable<T>` return type isn't supported.
 
 ## Results and converters
@@ -629,6 +631,7 @@ public interface IThingRepository
 - **Server:** each versioned contract is mapped as its own Asp.Versioning API with the declared versions (`Deprecated = true` makes a version deprecated), and `[MapToApiVersion]` narrows a method. `WebApp` needs the `Asp.Versioning.Http` package and `builder.Services.AddApiVersioning()`; without the package the build fails with **NTBC0012**.
 - **Client:** each method calls the highest version it supports: its `[MapToApiVersion]`/`[NTApiVersion]` versions, otherwise the interface's. The version goes in the `{...:apiVersion}` route segment if there is one, otherwise in the `api-version` query string, which are Asp.Versioning's default readers. If you configure other readers on the server, keep one of these.
 - A version-neutral method can't have an `{...:apiVersion}` segment, because the client would have nothing to put in it (**NTBC0013**).
+- A version Asp.Versioning can't read, such as `"2023-99-99"` or `"v1"`, fails the build with **NTBC0019**. Write a number (`"2.0"`), a date (`"2024-06-30"`) or both (`"2024-06-30.2.0"`), with an optional status that starts with a letter (`"2.0-beta.1"`).
 - The version segment is never bound to a method parameter: a parameter with the same name, such as `uint version`, is an ordinary query value.
 
 ## Diagnostics
@@ -653,6 +656,7 @@ public interface IThingRepository
 | NTBC0016 | Warning | Server: an MVC filter (or `[IgnoreAntiforgeryToken]`) on the implementation class or its methods is ignored, because generated endpoints don't run MVC filters (see [Endpoint attributes](#endpoint-attributes)) |
 | NTBC0017 | Warning | A contract call's `HttpResponseMessage` is never disposed, so its connection stays in use (see [Client](#client)) |
 | NTBC0018 | Error | The project references a different version of `NT.Blazor.Contracts.Abstractions` than the generator's (see [Setup](#setup)) |
+| NTBC0019 | Error | An `[NTApiVersion]`, `[ApiVersion]` or `[MapToApiVersion]` on the contract holds a version Asp.Versioning can't read (see [API versioning](#api-versioning)) |
 
 ## License
 

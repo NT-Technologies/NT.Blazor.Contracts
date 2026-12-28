@@ -115,6 +115,50 @@ public class SendAsyncTests {
     }
 
     [Fact]
+    public async Task JsonInAnUnknownCharset_ReturnsTheErrorKeepingTheResponse() {
+        // Arrange
+        using var client = StubHandler.Returning(HttpStatusCode.OK, InUnknownCharset("application/json", """{"id":7,"name":"widget"}""")).CreateClient();
+
+        // Act
+        using var result = await Http.SendAsync<Order>(client, Get(), _json, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccessful.Should().BeFalse();
+        result.Error.Should().BeOfType<InvalidOperationException>();
+        result.Response.Should().NotBeNull();
+        result.Content.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StringInAnUnknownCharset_ReturnsTheErrorKeepingTheResponse() {
+        // Arrange
+        using var client = StubHandler.Returning(HttpStatusCode.OK, InUnknownCharset("text/plain", "plain text")).CreateClient();
+
+        // Act
+        using var result = await Http.SendAsync<string>(client, Get(), _json, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccessful.Should().BeFalse();
+        result.Error.Should().BeOfType<InvalidOperationException>();
+        result.Response.Should().NotBeNull();
+        result.Content.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UnsuccessfulStatusInAnUnknownCharset_ReturnsContractExcWithTheBody() {
+        // Arrange
+        using var client = StubHandler.Returning(HttpStatusCode.BadGateway, InUnknownCharset("text/html", "proxy error")).CreateClient();
+
+        // Act
+        using var result = await Http.SendAsync<Order>(client, Get(), _json, TestContext.Current.CancellationToken);
+
+        // Assert
+        var error = result.Error.Should().BeOfType<ContractExc>().Subject;
+        error.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        error.Content.Should().Be("proxy error");
+    }
+
+    [Fact]
     public async Task UnsuccessfulStatus_ReturnsContractExcDescribingTheRequestAndResponse() {
         // Arrange
         using var client = StubHandler.Returning(HttpStatusCode.NotFound, new StringContent("no such item")).CreateClient();
@@ -223,6 +267,13 @@ public class SendAsyncTests {
         // Assert
         result.Error.Should().BeOfType<HttpRequestException>();
         result.Response.Should().BeNull();
+    }
+
+    /// <summary>A body labelled "utf8", a common misspelling .NET doesn't know.</summary>
+    private static ByteArrayContent InUnknownCharset(string mediaType, string text) {
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes(text));
+        content.Headers.TryAddWithoutValidation("Content-Type", $"{mediaType}; charset=utf8");
+        return content;
     }
 
     private sealed record Order(int Id, string Name);

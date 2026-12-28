@@ -47,31 +47,19 @@ public class UploadManyAsyncIntegrationTests(ScenarioServer _server) {
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*2 streams and 1 content types*");
     }
 
-    [Fact]
-    public async Task MalformedJsonField_IsABadRequest() {
+    [Theory]
+    [InlineData("{not json", "*descriptions*valid JSON*")]
+    [InlineData("null", "*Form field 'descriptions' is required.*")]
+    public async Task UnusableJsonField_IsABadRequest(string json, string message) {
         // Arrange
         using var http = _server.Client("user");
-        using var form = new MultipartFormDataContent { { new StreamContent(Text("1")) { Headers = { ContentType = new MediaTypeHeaderValue("text/plain") } }, "files", "one.txt" }, { new StringContent("{not json"), "descriptions" } };
+        using var form = new MultipartFormDataContent { { new StreamContent(Text("1")) { Headers = { ContentType = new MediaTypeHeaderValue("text/plain") } }, "files", "one.txt" }, { new StringContent(json), "descriptions" } };
 
         // Act
         var act = () => http.PutAsync("/api/v1.0/binding/uploads/3", form, TestContext.Current.CancellationToken);
 
         // Assert
         // Kestrel answers 400; TestServer rethrows the exception instead
-        (await act.Should().ThrowAsync<BadHttpRequestException>().WithMessage("*descriptions*valid JSON*")).Which.StatusCode.Should().Be(400);
-    }
-
-    [Fact]
-    public async Task NullJsonField_IsABadRequest() {
-        // Arrange
-        using var http = _server.Client("user");
-        using var form = new MultipartFormDataContent { { new StreamContent(Text("1")) { Headers = { ContentType = new MediaTypeHeaderValue("text/plain") } }, "files", "one.txt" }, { new StringContent("null"), "descriptions" } };
-
-        // Act
-        var act = () => http.PutAsync("/api/v1.0/binding/uploads/3", form, TestContext.Current.CancellationToken);
-
-        // Assert
-        // Kestrel answers 400; TestServer rethrows the exception instead
-        (await act.Should().ThrowAsync<BadHttpRequestException>().WithMessage("*Form field 'descriptions' is required.*")).Which.StatusCode.Should().Be(400);
+        (await act.Should().ThrowAsync<BadHttpRequestException>().WithMessage(message)).Which.StatusCode.Should().Be(400);
     }
 }
