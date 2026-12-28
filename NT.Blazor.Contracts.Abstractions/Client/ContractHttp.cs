@@ -96,8 +96,18 @@ public static class ContractHttp {
     ///     Adds the header; nothing for null. A content header (set the body first) replaces the content's own value, so
     ///     <c>Content-Type: application/json-patch+json</c> overrides the JSON body's <c>application/json</c>.
     /// </summary>
+    /// <exception cref="ArgumentException">The value holds a line break or a null character.</exception>
     public static void Header<T>(HttpRequestMessage request, string name, T value) {
-        if (Text(value) is { } text && !request.Headers.TryAddWithoutValidation(name, text) && request.Content is { } content) {
+        if (Text(value) is not { } text) {
+            return;
+        }
+
+        // Neither HttpClient nor TryAddWithoutValidation checks for these: a line break in the value would add headers of its own to the request
+        if (text.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) {
+            throw new ArgumentException($"The value of header '{name}' can't hold a line break or a null character.", nameof(value));
+        }
+
+        if (!request.Headers.TryAddWithoutValidation(name, text) && request.Content is { } content) {
             content.Headers.Remove(name);
             content.Headers.TryAddWithoutValidation(name, text);
         }
