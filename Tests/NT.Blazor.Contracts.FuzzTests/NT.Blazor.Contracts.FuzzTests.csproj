@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SharpFuzz targets, run by Tests/fuzz.cs and fuzz.yml (Tests/AGENTS.md, Fuzz Tests). A console app, not a test project -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Puts ASP.NET Core in the trusted platform assemblies, which the generator targets compile against -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" Version="2.3.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\NT.Blazor.Contracts\NT.Blazor.Contracts.csproj" />
+    <ProjectReference Include="..\..\NT.Blazor.Contracts.Abstractions\NT.Blazor.Contracts.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Corpus\*;fuzz.dict" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

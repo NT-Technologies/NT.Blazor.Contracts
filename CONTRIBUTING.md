@@ -8,7 +8,7 @@ dotnet test
 
 The repository builds with the .NET 10 SDK, which `global.json` pins. Warnings are errors, and `dotnet format NT.Blazor.Contracts.slnx --verify-no-changes` must pass. The rules for tests are in [Tests/AGENTS.md](Tests/AGENTS.md).
 
-The tests cover eight things:
+The tests cover ten things:
 - **Generated source:** each generator's output compiles.
 - **Decorator:** `[Authorize]`, `[AllowAnonymous]`, policies and `[ExcludeEndpoint]` behave as expected for direct calls.
 - **Endpoints:** the generated endpoints run through a `TestServer` with real authentication, covering route, query, alias, `[NTQuery]` object, body and QUERY binding, plus 401/403 responses.
@@ -17,6 +17,8 @@ The tests cover eight things:
 - **Analyzer:** a component shaped like Razor output, plus its `.razor.cs` part, with every guard form, each expected warning marked inline.
 - **Undisposed responses:** each way a contract call's `HttpResponseMessage` can go undisposed (NTBC0017), including through methods, fields and lambdas, and each way of disposing it that clears the warning.
 - **Scenarios (`Tests/NT.Blazor.Contracts.Scenarios`):** four contracts that gather the endpoint shapes a real app uses, each method called through its generated client against its generated endpoint: `IBindingScenarios` (routes, query values and objects, `BindAsync` types, headers, bodies, JSON Patch, HTTP QUERY, files with form and JSON fields), `IResponseScenarios` (text, nested and polymorphic JSON, null successes, pages, file downloads, failures, server-sent events), `IAccessScenarios` (stacked policies, roles, requirements the attribute carries, anonymous calls, in-process checks) and `IAttributeScenarios` (rate limits, feature gates and request size limits on the implementation). One test file per method.
+- **Properties (`Tests/NT.Blazor.Contracts.PropertyTests`):** rules that hold for generated inputs: values of every type reach the endpoint unchanged, in-process authorization decides as ASP.NET Core's middleware does, API versions are read and ordered as Asp.Versioning does, contracts of any supported shape compile without a warning, unfinished code never makes the generator or analyzers throw, and comments regenerate nothing.
+- **Fuzzing (`Tests/NT.Blazor.Contracts.FuzzTests`):** HTTP responses, route templates, API versions, fixed headers and XML documentation files, run nightly by `fuzz.yml`, or locally with `dotnet run Tests/fuzz.cs`.
 
 ## Trying a local build in an app
 

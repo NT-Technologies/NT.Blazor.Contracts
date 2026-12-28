@@ -1,0 +1,69 @@
+# libFuzzer dictionary for every target: tokens our code looks for, spliced into inputs so more of them get past the first check
+
+# http_response: statuses, content types and server-sent events
+"200 "
+"204 "
+"401 "
+"502 "
+"application/json"
+"text/event-stream"
+"text/plain"
+"; charset="
+"utf-8"
+"utf8"
+"utf-16"
+"windows-1252"
+"data: "
+"event: "
+"retry: 1"
+"\x0a\x0a"
+"\xef\xbb\xbf"
+
+# JSON
+"{\"id\":"
+"\"text\":"
+"\"replies\":["
+"null"
+"[]"
+"{}"
+"\\u0000"
+"1e999"
+
+# route_template
+"{id}"
+"{id:int}"
+"{name=x}"
+"{name?}"
+"{*name}"
+"{**name}"
+"{version:apiVersion}"
+"{id:regex("
+"{{"
+"}}"
+"?"
+
+# api_version
+"2024-02-29"
+"2147483648"
+"-beta"
+".1"
+
+# fixed_header
+"Content-Type: "
+"\x0d\x0a"
+
+# xml_docs
+"<member name=\"M:Demo.IThings.GetAsync(System.Int32)\">"
+"</member>"
+"<summary>"
+"</summary>"
+"<param name=\"id\">"
+"<see cref=\"T:"
+"langword=\""
+"<para>"
+"<response code=\"404\">"
+"<!DOCTYPE doc ["
+"<![CDATA["
+"&#x1;"
+"&amp;"
+"`1"

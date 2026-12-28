@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- CsCheck property tests of both packages (Tests/AGENTS.md, Property Tests) -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+    <PackageReference Include="CsCheck" Version="5.0.2" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.0" />
+    <PackageReference Include="NTResult" Version="2.0.2" />
+    <PackageReference Include="NTResult.AspNetCore.Http" Version="2.0.2" />
+    <PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Generates this project's own client and endpoints, and is referenced so tests can drive it -->
+    <ProjectReference Include="..\..\NT.Blazor.Contracts\NT.Blazor.Contracts.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="..\..\NT.Blazor.Contracts.Abstractions\NT.Blazor.Contracts.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\NT.Blazor.Contracts.Tests\Infrastructure\GeneratorHarness.cs;..\NT.Blazor.Contracts.Tests\Infrastructure\TestSources.cs" Link="Infrastructure\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="AwesomeAssertions" />
+    <Using Include="CsCheck" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
