@@ -18,3 +18,39 @@ jobs:
     uses: ./.github/workflows/build-template.yml
     with:
       configuration: Release
+
+  # A job here, not a workflow of its own: main has no required checks, so `gh pr merge --auto` merges at once and only `needs` makes it wait for the tests.
+  # Don't move it to pull_request_target, which GitHub blocks on public repositories by default.
+  dependabot-auto-merge:
+    needs: build-test-pack
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Approve and enable auto-merge for minor and patch updates
+        id: auto_merge
+        if: steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        continue-on-error: true
+        run: |
+          gh pr review --approve "$PR_URL"
+          gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+
+      - name: Request manual review when auto-merge is unavailable
+        if: always() && steps.auto_merge.outcome != 'success'
+        run: gh pr edit --add-reviewer "$REVIEWER" "$PR_URL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          REVIEWER: ${{ github.repository_owner }}
